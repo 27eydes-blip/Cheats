@@ -76,7 +76,7 @@ export async function route(req, env, ctx, deps) {
   const short = /^\/s\/([A-Za-z0-9_-]{8})$/.exec(p);
   if (short && (req.method === 'GET' || req.method === 'HEAD')) return handleShortReport(req, env, short[1]);
   if (p === '/book' || p === '/book/') return moved('/#book', req);
-  // the public sample report for a made-up business (src/sample-result.js, made by scripts/sample-report.mjs)
+  // the public example report: our own site check of gleydemarketing.com (handleSampleReport)
   if (p === '/sample-report/') return moved('/sample-report', req);
   if ((p === '/sample-report' || p === '/sample-report.pdf') && (req.method === 'GET' || req.method === 'HEAD')) return handleSampleReport(req, env, p.endsWith('.pdf'));
   // a client's monthly report (src/cc/clients.js) and the review email unsubscribe page
@@ -170,15 +170,29 @@ async function handleReport(req, env, token, pdf) {
   return new Response(reportHtml(model, token), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
-// The sample report is the real report template filled with a made-up business, so visitors see
-// what the free check gives them before they run it. Built once per isolate (the data never changes).
-let sampleModel;
-function handleSampleReport(req, env, pdf) {
-  sampleModel ||= { ...buildReport({ result: SAMPLE_RESULT }), sample: true };
+// /sample-report is our OWN report: the newest site check an owner ran on gleydemarketing.com for our
+// own client record (Owner > Clients). Only checks linked to a client count, so a visitor who runs the
+// public free check on our address cannot change what this page shows. If there is none (or the
+// database is unreachable), it shows the real check from December 18, 2026 (src/sample-result.js).
+const OWN_HOST = 'gleydemarketing.com';
+async function ownReportRow(env) {
+  try {
+    const rows = (await env.DB.prepare(`SELECT a.result_json, c.website FROM client_audits ca JOIN clients c ON c.id = ca.client_id JOIN audits a ON a.token = ca.token
+      WHERE c.website LIKE ? ORDER BY ca.created_at DESC LIMIT 5`).bind(`%${OWN_HOST}%`).all()).results || [];
+    for (const r of rows) {
+      let host = '';
+      try { host = new URL(r.website.includes('://') ? r.website : `https://${r.website}`).hostname.replace(/^www\./, ''); } catch { /* skip */ }
+      if (host === OWN_HOST && r.result_json) return { result_json: r.result_json };
+    }
+  } catch { /* no client tables yet: use the saved check */ }
+  return { result: SAMPLE_RESULT };
+}
+async function handleSampleReport(req, env, pdf) {
+  const model = { ...buildReport(await ownReportRow(env)), sample: true };
   if (pdf) {
-    return new Response(reportPdf(sampleModel, `${siteUrl(env, req)}/sample-report`), { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline; filename="Sample-AI-Visibility-Report.pdf"', 'cache-control': 'public, max-age=3600' } });
+    return new Response(reportPdf(model, `${siteUrl(env, req)}/sample-report`), { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline; filename="Gleyde-Marketing-own-AI-Visibility-Report.pdf"', 'cache-control': 'public, max-age=600' } });
   }
-  return new Response(reportHtml(sampleModel, '', { sample: true }), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+  return new Response(reportHtml(model, '', { sample: true }), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' } });
 }
 
 // A Worker cannot fetch its own domain over the network (Cloudflare answers HTTP 522), so a site check

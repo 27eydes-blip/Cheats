@@ -1,80 +1,77 @@
-// Made by scripts/sample-report.mjs: do not edit by hand. Run that script again instead.
-// The report at /sample-report. The business is MADE UP; the real audit engine read a fake website.
+// Our own site check of gleydemarketing.com, as the live check ran it on December 18, 2026 (66/100).
+// /sample-report shows the newest check of our own client record from the database and falls back
+// to this saved copy. Real data: do not edit by hand.
 export default {
  "ok": true,
  "input": {
-  "name": "Brightwater Heating & Cooling",
-  "city": "Lansing",
+  "name": "Gleyde Marketing",
+  "city": "East Lansing",
   "state": "MI",
-  "industry": "HVAC",
-  "url": "brightwaterhvac.example.com",
+  "industry": "Marketing agency",
+  "url": "gleydemarketing.com",
   "gbpUrl": ""
  },
- "finalUrl": "https://brightwaterhvac.example.com/",
- "checkedAt": "2026-12-15T15:00:00.000Z",
+ "finalUrl": "https://gleydemarketing.com/",
+ "checkedAt": "2026-12-19T03:46:00.000Z",
  "pagesChecked": [
-  "https://brightwaterhvac.example.com/",
-  "https://brightwaterhvac.example.com/contact/",
-  "https://brightwaterhvac.example.com/about/",
-  "https://brightwaterhvac.example.com/services/",
-  "https://brightwaterhvac.example.com/services/furnace-repair/",
-  "https://brightwaterhvac.example.com/services/ac-installation/"
+  "https://gleydemarketing.com/",
+  "https://gleydemarketing.com/sample-report"
  ],
- "score": 58,
+ "score": 66,
  "categories": {
   "crawl": {
    "label": "Crawlability",
-   "score": 79,
-   "ran": 8,
-   "skipped": 0
+   "score": 100,
+   "ran": 7,
+   "skipped": 1
   },
   "schema": {
    "label": "Structured data",
-   "score": 58,
+   "score": 60,
    "ran": 6,
    "skipped": 0
   },
   "content": {
    "label": "Content",
-   "score": 21,
+   "score": 45,
    "ran": 7,
    "skipped": 0
   },
   "nap": {
    "label": "Business info consistency",
-   "score": 60,
-   "ran": 5,
-   "skipped": 0
+   "score": 71,
+   "ran": 4,
+   "skipped": 1
   },
   "trust": {
    "label": "Trust signals",
-   "score": 83,
-   "ran": 6,
-   "skipped": 0
+   "score": 45,
+   "ran": 5,
+   "skipped": 1
   }
  },
  "potential": {
-  "score": 75,
+  "score": 88,
   "fixes": [
    {
+    "id": "schema-localbusiness",
+    "gain": 6
+   },
+   {
     "id": "content-answer-first",
-    "gain": 5
-   },
-   {
-    "id": "content-questions",
     "gain": 4
    },
    {
-    "id": "content-specifics",
+    "id": "content-service-pages",
     "gain": 4
    },
    {
-    "id": "crawl-pagespeed",
+    "id": "content-service-area",
     "gain": 3
    },
    {
-    "id": "content-depth",
-    "gain": 3
+    "id": "trust-profiles",
+    "gain": 4
    }
   ]
  },
@@ -86,7 +83,7 @@ export default {
    "effort": "quick",
    "title": "Secure HTTPS connection",
    "status": "pass",
-   "found": "The site loads over HTTPS (brightwaterhvac.example.com).",
+   "found": "The site loads over HTTPS (gleydemarketing.com).",
    "why": "Browsers flag insecure sites, and search engines prefer secure pages.",
    "fix": "Nothing to fix."
   },
@@ -96,10 +93,10 @@ export default {
    "weight": 6,
    "effort": "quick",
    "title": "AI crawlers allowed in robots.txt",
-   "status": "warn",
-   "found": "robots.txt blocks GPTBot from your whole site.",
-   "why": "GPTBot: OpenAI’s crawler for training its models. Blocking training crawlers is a legitimate business choice, but it can mean these tools know less about you.",
-   "fix": "If you want to be described by these assistants, remove the “Disallow: /” rule for GPTBot."
+   "status": "pass",
+   "found": "robots.txt allows all 8 crawlers we check (GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Google-Extended and 2 more).",
+   "why": "AI assistants can only describe pages their crawlers are allowed to read.",
+   "fix": "Nothing to fix."
   },
   {
    "id": "crawl-firewall",
@@ -119,7 +116,7 @@ export default {
    "effort": "quick",
    "title": "XML sitemap",
    "status": "pass",
-   "found": "Found a sitemap at https://brightwaterhvac.example.com/sitemap.xml listing 6 addresses.",
+   "found": "Found a sitemap at https://gleydemarketing.com/sitemap.xml listing 3 addresses.",
    "why": "A sitemap tells crawlers every page you want found, including ones not linked from your menu.",
    "fix": "Nothing to fix."
   },
@@ -152,7 +149,7 @@ export default {
    "effort": "project",
    "title": "Server response time",
    "status": "pass",
-   "found": "Your homepage HTML (2 KB) arrived in 0.50 s from our server. This measures the server, not full page load in a browser.",
+   "found": "Your homepage HTML (68 KB) arrived in 0.15 s from our server. This measures the server, not full page load in a browser.",
    "why": "Slow servers get crawled less often and lose impatient visitors.",
    "fix": "Nothing to fix."
   },
@@ -162,10 +159,10 @@ export default {
    "weight": 3,
    "effort": "project",
    "title": "Google PageSpeed (mobile)",
-   "status": "fail",
-   "found": "Google PageSpeed mobile performance score: 46/100, largest content shown after 5.2 s.",
-   "why": "Google uses page experience as a ranking signal, and slow mobile pages lose visitors.",
-   "fix": "Compress and resize images, remove unused plugins and scripts, enable caching and a CDN."
+   "status": "skip",
+   "found": "Google PageSpeed did not return a result (no score returned).",
+   "why": "",
+   "fix": ""
   },
   {
    "id": "schema-valid",
@@ -174,7 +171,7 @@ export default {
    "effort": "quick",
    "title": "Structured data present and readable",
    "status": "pass",
-   "found": "Found 6 readable JSON-LD blocks with these types: LocalBusiness.",
+   "found": "Found 1 readable JSON-LD block with these types: Organization, Person, ContactPoint, WebSite, Service, Country and 4 more.",
    "why": "Readable structured data lets machines read your facts without guessing.",
    "fix": "Nothing to fix."
   },
@@ -184,10 +181,10 @@ export default {
    "weight": 6,
    "effort": "quick",
    "title": "LocalBusiness markup",
-   "status": "warn",
-   "found": "Found LocalBusiness markup, but it is missing address or areaServed.",
-   "why": "Incomplete markup leaves machines guessing about the facts that matter most for local searches.",
-   "fix": "Add address or areaServed, and ideally openingHoursSpecification, image, sameAs, geo, priceRange."
+   "status": "fail",
+   "found": "No LocalBusiness markup (or a type of it such as Plumber, Dentist or Restaurant) was found on the 2 pages we read. There is Organization markup, which names the company but not where it is or how to reach it.",
+   "why": "This is the markup that tells Google and AI tools what kind of business you are, where you are, and how to reach you.",
+   "fix": "Add LocalBusiness JSON-LD (use the most specific type) with name, address, telephone, url, opening hours, area served and sameAs links to your profiles."
   },
   {
    "id": "schema-organization",
@@ -196,9 +193,9 @@ export default {
    "effort": "quick",
    "title": "Organization markup (logo and profiles)",
    "status": "warn",
-   "found": "Organization details are missing logo, sameAs.",
+   "found": "Organization details are missing sameAs.",
    "why": "sameAs links tell machines which profiles across the web are yours, which builds a consistent picture of your business.",
-   "fix": "Add logo, sameAs to your Organization or LocalBusiness markup."
+   "fix": "Add sameAs to your Organization or LocalBusiness markup."
   },
   {
    "id": "schema-faq",
@@ -206,10 +203,10 @@ export default {
    "weight": 4,
    "effort": "quick",
    "title": "FAQPage markup",
-   "status": "warn",
-   "found": "No FAQPage markup found.",
-   "why": "Customers ask assistants questions (“how much does a water heater cost in Tulsa?”). A visible FAQ with matching markup gives them your answer to quote.",
-   "fix": "Write 8 to 15 real customer questions with short, specific answers on a visible FAQ page, then add FAQPage JSON-LD that matches it word for word."
+   "status": "pass",
+   "found": "Found FAQPage markup with 5 answered questions.",
+   "why": "Question-and-answer markup states your answers in exactly the shape AI assistants use. (Google now shows FAQ rich results only for a few site types, but the markup still helps machines read your answers.)",
+   "fix": "Nothing to fix. Add questions as customers ask new ones."
   },
   {
    "id": "schema-service",
@@ -217,10 +214,10 @@ export default {
    "weight": 3,
    "effort": "quick",
    "title": "Service markup",
-   "status": "warn",
-   "found": "No Service markup found.",
-   "why": "When someone asks for a specific job (“emergency drain cleaning”), markup naming that service makes the match explicit.",
-   "fix": "Add Service JSON-LD on each service page with name, serviceType, provider (your business) and areaServed."
+   "status": "pass",
+   "found": "Found service markup (AI search visibility for local businesses, Free AI Visibility Check).",
+   "why": "Service markup lists exactly what you offer, so assistants can match you to specific requests.",
+   "fix": "Nothing to fix."
   },
   {
    "id": "schema-review",
@@ -240,9 +237,9 @@ export default {
    "effort": "quick",
    "title": "Page title and description",
    "status": "warn",
-   "found": "Title: “Home | Brightwater Heating & Cooling”. Description: “Brightwater Heating & Cooling. Quality heating and cooling services.”.",
+   "found": "Title: “AI Visibility for Local Businesses | Gleyde Marketing”. Description: “When AI picks the best, does it say your name? Our team does the hands-on work to help AI assistants find and trust your…”.",
    "why": "A clear title and description tell machines what you do and where, in one line.",
-   "fix": "Put what you do and your city in the title."
+   "fix": "Put your city in the title."
   },
   {
    "id": "content-answer-first",
@@ -251,9 +248,9 @@ export default {
    "effort": "quick",
    "title": "Answers who, what and where in the first lines",
    "status": "fail",
-   "found": "Main heading: “Welcome to Brightwater”. First paragraph: “Your comfort is our number one priority. We offer top quality heating and cooling services at great prices.”. It does not say what you do or where.",
+   "found": "Main heading: “When AI picks the best, does it say your name?”. First paragraph: “More people now ask ChatGPT, Gemini and Google’s AI to recommend a local business. We’re a small team that does the hands-on work so those t…”. It does not say what you do or where.",
    "why": "AI assistants lift short, direct statements. An opening like “We are a licensed plumber serving Tulsa since 2009” is easy to quote; a slogan is not.",
-   "fix": "Open the homepage with one plain sentence: who you are, what you do, and where. For example: “Brightwater Heating & Cooling is an HVAC company serving Lansing and nearby towns.”"
+   "fix": "Open the homepage with one plain sentence: who you are, what you do, and where. For example: “Gleyde Marketing is a marketing agency serving East Lansing and nearby towns.”"
   },
   {
    "id": "content-questions",
@@ -261,10 +258,10 @@ export default {
    "weight": 4,
    "effort": "project",
    "title": "Content that answers real customer questions",
-   "status": "fail",
-   "found": "Found no question-and-answer content on the pages we checked.",
+   "status": "pass",
+   "found": "Found 6 questions answered across the pages we checked, such as “when ai picks the best, does it say your name?”, “can you guarantee that chatgpt or google will recommend my business?”, “how is this different from seo?”.",
    "why": "People ask assistants full questions. Pages that ask and answer those same questions are the easiest for them to use as a source.",
-   "fix": "Write down the 10 questions customers ask most on the phone (price ranges, timing, areas, guarantees) and answer each in 2 to 4 sentences on a FAQ page."
+   "fix": "Nothing to fix. Keep adding questions customers ask on the phone."
   },
   {
    "id": "content-service-pages",
@@ -272,8 +269,8 @@ export default {
    "weight": 5,
    "effort": "project",
    "title": "A page for each service",
-   "status": "warn",
-   "found": "Found only 2 pages that look like a service page (/services/furnace-repair/, /services/ac-installation/). Estimated from your links and sitemap.",
+   "status": "fail",
+   "found": "Found no individual service pages in your links or sitemap.",
    "why": "One page per service gives assistants a specific source for each kind of job. One page listing everything is rarely quoted for any of them.",
    "fix": "Give each main service its own page: what it is, who it is for, typical price range, how long it takes, the areas you cover, and 3 to 5 questions customers ask about it."
   },
@@ -283,10 +280,10 @@ export default {
    "weight": 4,
    "effort": "project",
    "title": "Service-area pages",
-   "status": "warn",
-   "found": "Your site mentions Lansing, but we found no dedicated service-area pages.",
+   "status": "fail",
+   "found": "We did not find “East Lansing” anywhere on the pages we checked.",
    "why": "When someone asks for “a roofer in Broken Arrow”, assistants look for pages that clearly connect you to that town.",
-   "fix": "Create a page for each town you really serve (start with Lansing), with local details: neighbourhoods, typical jobs there, travel times, and a review from a customer in that town. Avoid copy-pasted pages with only the town name changed."
+   "fix": "Create a page for each town you really serve (start with East Lansing), with local details: neighbourhoods, typical jobs there, travel times, and a review from a customer in that town. Avoid copy-pasted pages with only the town name changed."
   },
   {
    "id": "content-specifics",
@@ -294,10 +291,10 @@ export default {
    "weight": 4,
    "effort": "quick",
    "title": "Specific details instead of fluff",
-   "status": "fail",
-   "found": "Found 0 specific details and 0 generic marketing phrases.",
+   "status": "pass",
+   "found": "Found 13 specific details (“$750”, “$500”, “$250”, “$1,500”, “$1,000”) and 1 generic marketing phrase (“top-notch”).",
    "why": "Assistants prefer sources with checkable facts (prices, years, numbers, hours, licence numbers). Phrases like “top-notch service” give them nothing to quote.",
-   "fix": "Replace generic claims with facts: year founded, number of jobs done, price ranges, response times, warranty length, licence numbers, hours."
+   "fix": "Nothing to fix."
   },
   {
    "id": "content-depth",
@@ -305,10 +302,10 @@ export default {
    "weight": 3,
    "effort": "project",
    "title": "Enough readable text on the homepage",
-   "status": "fail",
-   "found": "The homepage has only about 134 words of readable text in its HTML. If your page looks fuller in a browser, the text is probably loaded by JavaScript.",
+   "status": "pass",
+   "found": "The homepage has about 1532 words of readable text in its HTML.",
    "why": "Pages with very little text give assistants little to understand or quote. Text that only appears after JavaScript runs is invisible to many AI crawlers.",
-   "fix": "Make sure the main text is in the HTML the server sends (most builders have a server-rendering or SEO setting), then expand it to 400+ useful words."
+   "fix": "Nothing to fix."
   },
   {
    "id": "nap-phone",
@@ -316,10 +313,10 @@ export default {
    "weight": 4,
    "effort": "quick",
    "title": "One consistent phone number",
-   "status": "pass",
-   "found": "One phone number used across the site: (517) 555-0186 on 6 pages.",
-   "why": "Assistants cross-check your phone number across your site, Google and directories. Mismatches make them less sure the listings are the same business.",
-   "fix": "Nothing to fix. Use this exact number on Google and every directory."
+   "status": "warn",
+   "found": "Found 2 different phone numbers: (517) 555-0186 on 1 page; (517) 555-0143 on 1 page.",
+   "why": "Assistants cross-check your phone number across your site, Google and directories. Mismatches make them less sure the listings are the same business. Several numbers can be fine (separate lines or locations), but tracking numbers and old numbers cause mismatches.",
+   "fix": "Choose one main number for the business, show it the same way on every page, and use the same one on Google and directories. Keep call-tracking numbers off the footer and markup."
   },
   {
    "id": "nap-schema-match",
@@ -327,10 +324,10 @@ export default {
    "weight": 3,
    "effort": "quick",
    "title": "Markup matches what the page says",
-   "status": "fail",
-   "found": "Mismatch: the markup phone (517) 555-0143 does not appear in the page text (the pages show (517) 555-0186).",
-   "why": "When your markup and your visible page disagree, machines cannot tell which is right and may trust neither.",
-   "fix": "Update the markup (or the page) so the name, address and phone are identical, character for character."
+   "status": "skip",
+   "found": "Could not run: there is no business markup to compare with the page text.",
+   "why": "",
+   "fix": ""
   },
   {
    "id": "nap-name",
@@ -339,7 +336,7 @@ export default {
    "effort": "quick",
    "title": "Business name used consistently",
    "status": "pass",
-   "found": "“Brightwater Heating & Cooling” appears in the title, footer, markup.",
+   "found": "“Gleyde Marketing” appears in the title, footer.",
    "why": "Assistants match your business across the web by name. Variations (“Joe’s Plumbing” vs “Joe Smith Plumbing Co.”) split your reputation.",
    "fix": "Nothing to fix."
   },
@@ -360,10 +357,10 @@ export default {
    "weight": 3,
    "effort": "quick",
    "title": "Matches your Google Business Profile",
-   "status": "fail",
-   "found": "Your Google listing “Brightwater Heating & Cooling” does not fully match your site: Google lists (517) 555-0186, your markup says (517) 555-0143.",
-   "why": "Google Business Profile feeds Google Maps, AI Overviews and Gemini, and other assistants cross-check it. It should match your site exactly.",
-   "fix": "Make the name, address, phone and website identical on Google and your site."
+   "status": "warn",
+   "found": "We could not find a Google Business Profile for “Gleyde Marketing” in East Lansing.",
+   "why": "Google Business Profile is the main source for local answers in Google, AI Overviews and Gemini, and feeds many other tools.",
+   "fix": "Claim and verify your Google Business Profile, with the same name, address and phone as your website."
   },
   {
    "id": "trust-reviews",
@@ -371,10 +368,10 @@ export default {
    "weight": 4,
    "effort": "project",
    "title": "Google reviews",
-   "status": "pass",
-   "found": "Google shows 4.7 stars from 64 reviews.",
-   "why": "Review count and rating are among the strongest signals for which local businesses get recommended, by people and by AI tools.",
-   "fix": "Keep a steady flow: ask every happy customer, and reply to every review."
+   "status": "skip",
+   "found": "Could not run automatically: reading Google reviews needs the Google Places API, which is not set up on this server. We will review them with you on the call.",
+   "why": "",
+   "fix": ""
   },
   {
    "id": "trust-about",
@@ -382,10 +379,10 @@ export default {
    "weight": 2,
    "effort": "quick",
    "title": "About page",
-   "status": "pass",
-   "found": "Found an About page (/about/).",
+   "status": "fail",
+   "found": "We found no About page.",
    "why": "An About page answers “who is behind this business?”, which helps people and machines judge whether you are real and established.",
-   "fix": "Nothing to fix. Make sure it says when you started, who runs it, and where."
+   "fix": "Add an About page: the owner’s name and photo, the year you started, licences, the areas you serve, and what makes you different, with specifics."
   },
   {
    "id": "trust-team",
@@ -393,10 +390,10 @@ export default {
    "weight": 2,
    "effort": "quick",
    "title": "Real people named",
-   "status": "warn",
-   "found": "The site mentions the owner or team, but has no team page or Person markup.",
+   "status": "pass",
+   "found": "Found Person markup naming the people behind the business.",
    "why": "Named people (owner, technicians, doctors) are evidence of a real, accountable business, the kind of experience signal Google’s quality guidelines describe.",
-   "fix": "Add a short team section or page: names, roles, photos, years of experience and certifications."
+   "fix": "Nothing to fix."
   },
   {
    "id": "trust-licenses",
@@ -415,10 +412,10 @@ export default {
    "weight": 2,
    "effort": "quick",
    "title": "Easy to contact",
-   "status": "pass",
-   "found": "Found a phone number, tap-to-call links, a form, a contact or booking page.",
+   "status": "warn",
+   "found": "Found a phone number, an email link, a form on the 2 pages we read. Missing: tap-to-call (tel:) links.",
    "why": "If people (and assistants) cannot quickly find how to reach you, the recommendation goes to someone they can reach.",
-   "fix": "Nothing to fix."
+   "fix": "Add tap-to-call (tel:) links."
   },
   {
    "id": "trust-profiles",
@@ -426,10 +423,10 @@ export default {
    "weight": 3,
    "effort": "project",
    "title": "Links to your profiles across the web",
-   "status": "warn",
-   "found": "Your site links only to Facebook.",
+   "status": "fail",
+   "found": "Your site links to none of your profiles on Google, Facebook, Yelp, BBB or industry directories.",
    "why": "AI tools build their picture of a business from many trusted sites. Linking your official profiles (and keeping them identical) helps them connect the dots.",
-   "fix": "Link your Google Business Profile and main directory profiles (for your industry) from the footer, and add them to your markup’s sameAs list."
+   "fix": "Link your Google Business Profile and main directory profiles from the footer, and list them in your markup’s sameAs."
   }
  ]
 };

@@ -93,15 +93,18 @@ test('report routes: page, PDF, unknown token, and malformed paths', async () =>
   assert.ok(!(await odd.text()).includes('Top 5 problems'), 'malformed tokens never reach the database');
 });
 
-test('sample report: made-up business, labelled as a sample, built by the real engine, never indexed', async () => {
+test('our own report at /sample-report: labelled as ours, real Dec 18 check when nothing newer, never indexed', async () => {
   const env = mkEnv();
   const page = await worker.fetch(new Request(`${BASE}/sample-report`), env, ctx);
   assert.equal(page.status, 200);
   assert.match(page.headers.get('x-robots-tag') || '', /noindex/);
   const html = await page.text();
-  assert.match(html, /This is a sample report/);
-  assert.match(html, /made-up business/);
-  assert.match(html, /<title>Sample AI Visibility Report/);
+  assert.match(html, /This is our own report/);
+  assert.match(html, /gleydemarketing\.com/);
+  assert.ok(!/made-up|made up/i.test(html), 'nothing on it is made up any more');
+  assert.match(html, /<title>Our own AI Visibility Report/);
+  assert.match(html, /December 18, 2026/);
+  assert.match(html, />66</);
   assert.match(html, /href="\/sample-report\.pdf"/);
   assert.match(html, /href="\/#check"/);
   assert.ok(!html.includes('/r/.pdf'), 'no broken token links');
@@ -110,17 +113,42 @@ test('sample report: made-up business, labelled as a sample, built by the real e
   const pdf = await worker.fetch(new Request(`${BASE}/sample-report.pdf`), env, ctx);
   assert.equal(pdf.status, 200);
   assert.equal(pdf.headers.get('content-type'), 'application/pdf');
-  assert.match(Buffer.from(await pdf.arrayBuffer()).toString('latin1'), /SAMPLE/);
+  assert.match(Buffer.from(await pdf.arrayBuffer()).toString('latin1'), /OUR OWN/);
   assert.equal((await worker.fetch(new Request(`${BASE}/sample-report/`), env, ctx)).status, 301);
 });
 
-test('sample report data is current: the committed file matches what the audit engine finds today', async () => {
-  const { default: committed } = await import('../src/sample-result.js');
-  const { buildSampleResult, SAMPLE_HOST } = await import('../scripts/sample-report.mjs');
-  const fresh = await buildSampleResult();
-  // the website is on an example.com address, so it can never be a real business's site
-  assert.match(SAMPLE_HOST, /\.example\.com$/);
-  // speed timings vary by a few milliseconds from run to run; everything else must match
-  const strip = (r) => ({ ...r, findings: r.findings.map((f) => (f.id === 'crawl-speed' ? { id: f.id, status: f.status } : f)) });
-  assert.deepEqual(strip(fresh), strip(committed), 'run `node scripts/sample-report.mjs` and commit src/sample-result.js');
+test('the saved own check is the real gleydemarketing.com check (66/100), not a made-up site', async () => {
+  const { default: saved } = await import('../src/sample-result.js');
+  assert.equal(new URL(saved.finalUrl).hostname, 'gleydemarketing.com');
+  assert.equal(saved.input.name, 'Gleyde Marketing');
+  assert.equal(saved.score, 66);
+  assert.equal(saved.checkedAt.slice(0, 10), '2026-12-19'); // 10:46 PM Eastern on December 18
+});
+
+test('/sample-report follows the newest check of our own client record, never a public check of our address', async () => {
+  const env = mkEnv();
+  const { ensureClientSchema } = await import('../src/cc/clients.js');
+  await ensureClientSchema(env);
+  const run = (sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+  const saved = (await import('../src/sample-result.js')).default;
+  const audit = async (token, name, score, at) => run(`INSERT INTO audits (token, created_at, source, business_name, city, state, industry, website, final_url, score, result_json) VALUES (?, ?, 'public', ?, 'East Lansing', 'MI', 'x', 'gleydemarketing.com', 'https://gleydemarketing.com/', ?, ?)`,
+    token, at, name, score, JSON.stringify({ ...saved, input: { ...saved.input, name }, score, checkedAt: new Date(at).toISOString() }));
+  // a visitor runs the public check on our address under another name: not linked to a client, ignored
+  await audit('pub'.padEnd(24, 'x'), 'Someone Else Co', 12, Date.parse('2027-01-05T12:00:00Z'));
+  let html = await (await worker.fetch(new Request(`${BASE}/sample-report`), env, ctx)).text();
+  assert.ok(!html.includes('Someone Else Co'));
+  assert.match(html, /December 18, 2026/);
+  // another client's newer check: ignored
+  await run(`INSERT INTO clients (business, website, city, state, niche, active, created_by, created_at, updated_at) VALUES ('Other', 'https://gleydemarketing.com.evil.example/', 'X', 'MI', 'x', 1, 1, 1, 1)`);
+  await audit('oth'.padEnd(24, 'x'), 'Other', 20, Date.parse('2027-01-06T12:00:00Z'));
+  await run('INSERT INTO client_audits (client_id, token, score, created_at) VALUES (1, ?, 20, ?)', 'oth'.padEnd(24, 'x'), Date.parse('2027-01-06T12:00:00Z'));
+  html = await (await worker.fetch(new Request(`${BASE}/sample-report`), env, ctx)).text();
+  assert.ok(!html.includes('>20<'));
+  // our own client record's newer check: shown
+  await run(`INSERT INTO clients (business, website, city, state, niche, active, created_by, created_at, updated_at) VALUES ('Gleyde Marketing', 'https://gleydemarketing.com/', 'East Lansing', 'MI', 'Marketing agency', 1, 1, 1, 1)`);
+  await audit('own'.padEnd(24, 'x'), 'Gleyde Marketing', 81, Date.parse('2027-01-07T12:00:00Z'));
+  await run('INSERT INTO client_audits (client_id, token, score, created_at) VALUES (2, ?, 81, ?)', 'own'.padEnd(24, 'x'), Date.parse('2027-01-07T12:00:00Z'));
+  html = await (await worker.fetch(new Request(`${BASE}/sample-report`), env, ctx)).text();
+  assert.match(html, />81</);
+  assert.match(html, /January 7, 2027/);
 });
