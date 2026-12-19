@@ -1088,3 +1088,14 @@ select option { color: var(--ink); background: #fff; }
 .results .badge.st-warn { background: var(--wa-bg); color: var(--wa); }
 .results .badge.st-fail { background: var(--no-bg); color: var(--no); }
 .results .badge.st-skip { background: var(--na-bg); color: var(--na); }
+
+/* example client screenshots (made-up business, public/examples/) */
+.example-sec { padding: clamp(2.5rem, 6vw, 4.5rem) 0; }
+.examples { list-style: none; margin: 1.8rem 0 0; padding: 0; display: grid; gap: 1rem; }
+.ex-card a { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line, #dbe5f3); border-radius: var(--r); background: #fff; overflow: hidden; text-decoration: none; color: var(--muted); box-shadow: 0 6px 20px rgba(12, 26, 46, .06); }
+.ex-card a:hover { border-color: var(--blue); }
+.ex-card a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ex-card img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line, #dbe5f3); }
+.ex-cap { display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1.1rem 1.05rem; font-size: .95rem; line-height: 1.45; }
+.ex-cap b { color: var(--ink); font-family: var(--display); font-size: 1.02rem; }
+@media (min-width: 820px) { .examples { grid-template-columns: repeat(2, 1fr); gap: 1.2rem; } .ex-wide { grid-column: span 2; } }
