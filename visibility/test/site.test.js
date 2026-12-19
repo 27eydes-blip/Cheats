@@ -234,6 +234,12 @@ test('About and service pages: generated, current, safe for the CSP, FAQ markup 
   const footer = html.slice(html.indexOf('<footer class="site-footer">'), html.indexOf('</footer>'));
   assert.match(footer, /href="\/about\/"/);
   assert.match(footer, /href="\/services\/"/);
+  // every official profile is linked in the footer and listed in the markup
+  const { PROFILES } = await import('../scripts/pages.mjs');
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const org = ld['@graph'].find((n) => n['@id'] === 'https://gleydemarketing.com/#org');
+  assert.deepEqual(org.sameAs, PROFILES.map(([, u]) => u));
+  for (const [, u] of PROFILES) assert.ok(footer.includes(`href="${u}"`), `home footer links ${u}`);
 });
 
 test('the home page says where we are, in the opening and in LocalBusiness markup', () => {

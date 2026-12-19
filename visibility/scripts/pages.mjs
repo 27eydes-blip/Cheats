@@ -13,6 +13,9 @@ const SITE = 'https://gleydemarketing.com';
 const ORG = `${SITE}/#org`;
 
 export const CITY = 'East Lansing';
+// our official profiles: shown in every footer and in the home page markup (sameAs)
+export const PROFILES = [['YouTube', 'https://www.youtube.com/@gleydemarketing']];
+
 export const BASED = 'Based in East Lansing, Michigan. We work with local businesses across the United States, online.';
 
 export const SERVICES = [
@@ -139,6 +142,7 @@ const cssBlock = (() => {
 const footer = () => `<footer class="site-footer"><div class="wrap">
   <img class="footer-logo" src="/brand/logo.svg" width="341" height="64" alt="Gleyde Marketing" loading="lazy">
   <nav aria-label="Footer"><a href="/">Home</a><a href="/about/">About</a><a href="/services/">Services</a><a href="/#check">Free check</a><a href="/#plans">Plans</a><a href="/#book">Book a meeting</a><a href="/privacy/">Privacy</a></nav>
+  <p class="footer-social">Find us on ${PROFILES.map(([n, u]) => `<a href="${esc(u)}" rel="me noopener">${esc(n)}</a>`).join(' · ')}</p>
   <p class="footer-mail"><a href="mailto:info@gleydetechnologies.com">info@gleydetechnologies.com</a></p>
   <p class="footer-legal">${esc(BASED)}<br>© 2026 Gleyde Technologies, LLC. Gleyde Marketing is a division of Gleyde Technologies, LLC.</p>
 </div></footer>`;
