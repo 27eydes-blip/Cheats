@@ -280,3 +280,27 @@ test('the home page says where we are, in the opening and in LocalBusiness marku
   assert.match(html.match(/<p class="lead">([\s\S]*?)<\/p>/)[1], /East Lansing, Michigan/);
   assert.match(html.match(/<title>([^<]+)<\/title>/)[1], /East Lansing/);
 });
+
+test('one look everywhere: extra pages share the top links and Book a meeting; FAQ and llms.txt prices match the plans', async () => {
+  const { PACKAGES, NEW_YEAR_RATE } = await import('../src/config.js');
+  const { ALL_PAGES, TOP_LINKS } = await import('../scripts/pages.mjs');
+  const pages = [...ALL_PAGES().map((p) => [p.path, p.html]), ['/privacy/', readFileSync(new URL('privacy/index.html', pub), 'utf8')], ['/404', readFileSync(new URL('404.html', pub), 'utf8')]];
+  for (const [path, page] of pages) {
+    const nav = page.match(/<nav class="nav-links" aria-label="Main">([\s\S]*?)<\/nav>/);
+    assert.ok(nav, `${path}: has the main links`);
+    for (const [href] of TOP_LINKS) assert.ok(nav[1].includes(`href="${href}"`), `${path}: links ${href}`);
+    assert.match(page, /<a class="nav-cta" href="\/#book">/, `${path}: Book a meeting at the top`);
+    assert.doesNotMatch(page, /ornament|nav-ring|cta-shine/, `${path}: no old glow or diamond`);
+  }
+  const money = (n) => `$${n.toLocaleString('en-US')}`;
+  const faq = html.slice(html.indexOf('<summary>How much does it cost?'), html.indexOf('</details>', html.indexOf('<summary>How much does it cost?')));
+  const llms = readFileSync(new URL('llms.txt', pub), 'utf8');
+  for (const p of PACKAGES) {
+    assert.ok(faq.includes(`<b>${money(p.setup)}</b>`), `FAQ setup ${p.setup}`);
+    assert.ok(faq.includes(`<b>${money(p.monthly)}</b>`), `FAQ ${p.name} ${p.monthly}`);
+    assert.ok(faq.includes(`<b>${money(NEW_YEAR_RATE.monthly[p.id])}</b>`), `FAQ ${p.name} New Year rate`);
+    assert.ok(llms.includes(`${p.name} ${money(p.monthly)} a month`), `llms.txt ${p.name}`);
+  }
+  assert.match(faq, /<span data-promo>[^<]*Sign by January 31, 2027/, 'the New Year sentence disappears with the offer');
+  assert.doesNotMatch(html + llms, /founding rate/i);
+});

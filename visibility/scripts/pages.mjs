@@ -151,6 +151,13 @@ const footer = () => `<footer class="site-footer"><div class="wrap">
   <p class="footer-legal">${esc(BASED)}<br>© 2026 Gleyde Technologies, LLC. Gleyde Marketing is a division of Gleyde Technologies, LLC.</p>
 </div></footer>`;
 
+// the same top links on every extra page; the current page is marked for screen readers too
+export const TOP_LINKS = [['/#how', 'How it works'], ['/services/', 'Services'], ['/#plans', 'Plans'], ['/about/', 'About'], ['/#faq', 'FAQ']];
+const topNav = (path) => `<nav class="nav-links" aria-label="Main">${TOP_LINKS.map(([h, t]) => (path.startsWith(h) && h.endsWith('/') && h !== '/' ? `<a class="on" href="${h}" aria-current="page">${t}</a>` : `<a href="${h}">${t}</a>`)).join('')}</nav>`;
+
+// questions open and close like the home page FAQ (no JavaScript needed); the h3 keeps the markup test simple
+const qa = (faq) => `  <div class="qa-list">\n${faq.map(([q, a]) => `  <details class="qa"><summary><h3>${esc(q)}</h3></summary><p>${esc(a)}</p></details>`).join('\n')}\n  </div>`;
+
 function shell({ path, title, description, body, data }) {
   return `<!doctype html>
 <html lang="en">
@@ -177,14 +184,14 @@ ${ld(data)}
 <header class="topbar" id="topbar">
   <div class="nav-pill">
     <span class="nav-glass" aria-hidden="true"></span>
-    <span class="nav-ring" aria-hidden="true"><i></i></span>
     <a class="brand" href="/" aria-label="Gleyde Marketing, home">
       <img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt="">
     </a>
-    <a class="nav-cta" href="/#book"><span class="cta-shine" aria-hidden="true"></span><span class="cta-label">Book a meeting</span></a>
+    ${topNav(path)}
+    <a class="nav-cta" href="/#book"><span class="cta-label">Book a meeting</span></a>
   </div>
 </header>
-<main id="main" class="wrap prose">
+<main id="main" class="wrap prose page">
 ${body}
 </main>
 ${footer()}
@@ -206,7 +213,7 @@ export function servicePage(s) {
 ${s.body.map((p) => `  <p>${esc(p)}</p>`).join('\n')}
   <p><b>Which plans:</b> ${esc(s.plans)} <a href="/#plans">See the plans</a>.</p>
   <h2>Questions people ask</h2>
-${s.faq.map(([q, a]) => `  <h3>${esc(q)}</h3>\n  <p>${esc(a)}</p>`).join('\n')}
+${qa(s.faq)}
   <h2>Who does the work</h2>
   <p>Gleyde Marketing is a small team based in East Lansing, Michigan. People on our team do this work by hand for local businesses across the United States, online. We never promise rankings or that any AI tool will name your business. <a href="/about/">About us</a>.</p>
   ${cta}
@@ -260,7 +267,7 @@ export function aboutPage() {
   <p>Every client starts with our free AI Visibility Check, a 32-point audit of their website, and a 15-minute video walkthrough of the results with our team. If you sign up, we fix the problems on a monthly plan and send a plain-English report each month of what we changed and what we see in AI answers. There is no minimum term.</p>
   <p>We follow Google’s published guidance. We never use fake reviews, spam or secret tricks, and we never promise rankings.</p>
   <h2>Questions people ask</h2>
-${ABOUT_FAQ.map(([q, a]) => `  <h3>${esc(q)}</h3>\n  <p>${esc(a)}</p>`).join('\n')}
+${qa(ABOUT_FAQ)}
   <h2>What we do</h2>
   <ul class="link-list">${SERVICES.map((s) => `<li><a href="/services/${s.slug}/">${esc(s.short)}</a></li>`).join('')}</ul>
   ${cta}`;

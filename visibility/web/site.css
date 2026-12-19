@@ -906,6 +906,61 @@ section > .wrap > .section-intro, .plans-sec .section-intro { max-width: 44rem; 
 .service-list p { margin: 0; color: var(--muted); }
 .page-cta { display: flex; flex-wrap: wrap; gap: .8rem; margin: 2rem 0; }
 
+/* ---------- one look on every page (2026-12-19) ----------
+   The About, Services, privacy and 404 pages get the same top bar as the home page (links in the
+   middle on wide screens), a centred title and buttons, link chips, and the same question
+   drop-downs as the home page FAQ and /team. Motion stays opacity and transform only. */
+.plain .nav-links ~ .nav-cta { margin-left: .6rem; }
+@media (min-width: 1100px) { .plain .nav-links ~ .nav-cta { margin: 0; } }
+.nav-links a[aria-current="page"] { color: var(--blue-d); }
+
+.page > .eyebrow, .page > h1, .page > .lead { text-align: center; }
+.page > .eyebrow { display: flex; justify-content: center; }
+.page > .eyebrow a { text-decoration: none; }
+.page > .lead { max-width: 40rem; margin: 0 auto 1.6rem; }
+.page > h2 { margin-top: 2.4rem; }
+.page-cta { justify-content: center; align-items: center; margin: 2.2rem 0; }
+.page-cta .btn, .page-cta .btn-ghost { display: inline-flex; justify-content: center; min-width: 14rem; min-height: 48px; }
+@media (max-width: 560px) { .page-cta { display: grid; grid-template-columns: 1fr; } .page-cta .btn, .page-cta .btn-ghost { width: 100%; } }
+.center .page-cta, .page.center .page-cta { justify-content: center; }
+
+/* related links: tidy chips, centred */
+.link-list { justify-content: center; gap: .6rem; margin: 1rem 0 0; }
+.link-list a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem 1.05rem; border-radius: 999px; border: 1px solid var(--ice-2); background: #fff; color: var(--ink); font-weight: 600; font-size: .95rem; text-decoration: none; transition: transform .2s ease; }
+.link-list a:hover { border-color: var(--blue-l); background: var(--ice); color: var(--blue-d); transform: translateY(-1px); }
+
+/* services hub: whole cards are the link target, with an arrow on the right */
+.service-list li { position: relative; padding: 1.15rem 3.4rem 1.15rem 1.3rem; transition: transform .2s ease; }
+.service-list li::after { content: ''; position: absolute; right: 1.2rem; top: 50%; width: 1.9rem; height: 1.9rem; margin-top: -.95rem; border-radius: 999px; background: var(--ice) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%232558B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5 10.5 8 6 12.5'/%3E%3C/svg%3E") center / .8rem no-repeat; }
+.service-list li:hover { border-color: var(--blue-l); transform: translateY(-2px); }
+.service-list h2 a { color: var(--ink); text-decoration: none; }
+.service-list h2 a::before { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.service-list h2 a:hover { color: var(--blue-d); }
+.service-list li:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* question drop-downs: white cards with a round chevron, the same on the home page, the extra
+   pages and /team. They open without JavaScript. */
+.faq details, .faq details:hover, .qa { border: 1px solid var(--ice-2); border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(31, 45, 68, .04); }
+.faq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; border-top: 0; }
+@media (min-width: 900px) { .faq-list { grid-template-columns: minmax(0, 1fr); } }
+.faq details:hover, .qa:hover { border-color: var(--blue-l); }
+.faq details[open], .qa[open] { border-color: var(--blue-l); box-shadow: 0 14px 32px -24px rgba(31, 45, 68, .45); }
+.faq summary, .qa summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: .85rem 1.1rem .85rem 1.25rem; list-style: none; cursor: pointer; font: 600 1.02rem/1.35 var(--display); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.qa summary::-webkit-details-marker { display: none; }
+.faq summary::after, .qa summary::after { content: ''; position: static; flex: none; width: 1.9rem; height: 1.9rem; margin: 0; border-radius: 999px; font-size: 0; color: transparent; background: var(--ice) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%232558B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E") center / .8rem no-repeat; }
+.faq details[open] summary::after, .qa[open] summary::after { color: transparent; background: var(--ice-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%232558B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E") center / .8rem no-repeat; }
+.faq summary:hover, .qa summary:hover, .faq details[open] summary, .qa[open] summary { color: var(--blue-d); }
+.faq details > div { padding: 0 1.25rem 1.15rem; }
+.faq details > div p { margin: 0; }
+.qa-list { display: grid; gap: .6rem; margin: 1rem 0 0; }
+.qa summary h3 { margin: 0; font: inherit; color: inherit; }
+.qa > p { margin: 0; padding: 0 1.25rem 1.15rem; color: var(--muted); }
+.qa summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 14px; }
+
+/* the free check side list: the link sits on its own line, no stray full stop */
+.proof-list li a { display: inline-block; margin-top: .3rem; font-weight: 600; }
+
+
 /* ---------- gentle motion (2026-12-12) ----------
    Simple enough for an old Chromebook: only opacity and transform change, everything plays once
    when it scrolls into view, and nothing loops or follows the mouse. app.js sets --d on cards that
@@ -939,7 +994,9 @@ section > .wrap > .section-intro, .plans-sec .section-intro { max-width: 44rem; 
 
 /* FAQ: the answer fades in and the plus turns into a cross */
 .faq summary::after { transition: transform .25s ease; }
-.faq details[open] > div { animation: answer .35s ease both; }
+.faq details[open] > div, .qa[open] > p { animation: answer .35s ease both; }
+.qa summary::after { transition: transform .25s ease; }
+.faq details[open] summary::after, .qa[open] summary::after { transform: rotate(180deg); }
 @keyframes answer { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 /* main buttons: the arrow leans forward on hover */
@@ -948,7 +1005,8 @@ section > .wrap > .section-intro, .plans-sec .section-intro { max-width: 44rem; 
 
 @media (prefers-reduced-motion: reduce) {
   .fx .how-steps li[data-reveal]::before, .fx .tile[data-reveal] .ico, .fx .plan[data-reveal] .plan-tag { opacity: 1 !important; transform: none !important; transition: none !important; }
-  .ai-list li.you.ping, .faq details[open] > div { animation: none !important; }
+  .ai-list li.you.ping, .faq details[open] > div, .qa[open] > p { animation: none !important; }
+  .faq summary::after, .qa summary::after { transition: none !important; }
   .btn-mega:hover > svg { transform: none; }
 }
 

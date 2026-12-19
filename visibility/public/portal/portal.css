@@ -24,3 +24,22 @@
 .p-tbl th, .p-tbl td, .portal .tbl th, .portal .tbl td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
 .portal .m-0 { margin: 0; }
 .portal .mt-0 { margin-top: 0; }
+
+/* one look with the site (2026-12-19): the sign-in sits in a white card, footer like the site's */
+#signin { max-width: 34rem; margin: 2.5rem auto 0; padding: 2rem 1.6rem 1.6rem; background: var(--white); border: 1px solid var(--ice-2); border-radius: 20px; box-shadow: 0 18px 40px -30px rgba(31, 45, 68, .35); text-align: center; }
+#signin .lead { font-size: 1rem; }
+.signin-form { margin-top: 1.4rem; }
+.signin-form label { font-weight: 600; font-size: .95rem; color: var(--ink); }
+.signin-form input { min-height: 48px; border-color: #C9D6E8; border-radius: 12px; background: #fff; color: var(--ink); }
+.signin-form input:hover { border-color: var(--blue-l); }
+.signin-form input:focus { border-color: var(--blue); outline: 2px solid transparent; box-shadow: 0 0 0 3px rgba(47, 107, 214, .22); }
+.signin-form .btn { width: 100%; min-height: 48px; margin-top: .4rem; font-size: 1rem; }
+.r-top .actions { justify-content: flex-end; }
+.portal-foot { margin-top: 3rem; padding: 2rem 0 2.4rem; border-top: 1px solid var(--line); background: #fff; text-align: center; }
+.portal-foot .foot-logo { display: block; height: 30px; width: auto; margin: 0 auto .8rem; }
+.portal-foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem 1.2rem; margin-bottom: .6rem; }
+.portal-foot nav a { display: inline-block; padding: .5rem 0; color: var(--blue-d); font-weight: 600; font-size: .92rem; text-decoration: none; }
+.portal-foot nav a:hover { text-decoration: underline; }
+.portal-foot p { margin: 0; line-height: 1.6; }
+@media (prefers-reduced-motion: no-preference) { #signin { animation: p-in .45s ease both; } @keyframes p-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } } }
+#signin h1 { font-size: clamp(1.8rem, 5.5vw, 2.4rem); }
