@@ -50,6 +50,7 @@ EVENTS = {
     "ack", "service_start", "service_stop", "user_add", "user_remove", "user_change", "totp_enroll",
     "recovery_code_used", "purge", "backup_create", "backup_restore", "update_apply", "update_rollback",
     "audit_broken", "ruleset_update", "quarantine_rollback", "audit_anchor",
+    "credentials_installed", "alert_test_send", "alert_test_confirmed",
 }
 
 

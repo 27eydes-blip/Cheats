@@ -160,7 +160,7 @@ class DeliveryWorker:
 
             def send() -> None:
                 try:
-                    transport.send(msg)
+                    box["receipt"] = transport.send(msg)
                     box["ok"] = True
                 except DeliveryError as exc:
                     box["error"] = str(exc)
@@ -182,9 +182,11 @@ class DeliveryWorker:
         attempts = int(row["attempts"] or 0) + 1
         error = redact(error)[:500]
         if status != "failed":
+            receipt = box.get("receipt")
+            response = redact(json.dumps(receipt, sort_keys=True))[:1000] if isinstance(receipt, dict) else None
             self.db.execute("UPDATE alert_deliveries SET status=?, error='', attempts=?, payload=NULL, at=?,"
-                            " transport=? WHERE id=?", (status, attempts, utcnow(), getattr(transport, "name", "-"),
-                                                       row["id"]))
+                            " transport=?, response=? WHERE id=?",
+                            (status, attempts, utcnow(), getattr(transport, "name", "-"), response, row["id"]))
             return
         if attempts < self.max_attempts:
             nxt = self.clock() + self.backoff[min(attempts - 1, len(self.backoff) - 1)]

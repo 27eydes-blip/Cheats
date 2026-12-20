@@ -78,6 +78,10 @@ def purge(cfg: Config, db: Database, now: float | None = None, dry_run: bool = F
             " status NOT IN ('queued', 'sending', 'in_flight')",
             ["DELETE FROM alert_deliveries WHERE alert_id IS NULL AND epoch < ? AND"
              " status NOT IN ('queued', 'sending', 'in_flight')"], (c,))
+        # Real test sends: the newest successful one per channel is kept whatever its age (the doctor's proof).
+        keep_test = "id NOT IN (SELECT MAX(id) FROM alert_test_sends WHERE ok=1 GROUP BY channel)"
+        run("alert_test_sends", f"SELECT COUNT(*) n FROM alert_test_sends WHERE epoch < ? AND {keep_test}",  # nosec B608 - constant fragment
+            [f"DELETE FROM alert_test_sends WHERE epoch < ? AND {keep_test}"], (c,))  # nosec B608 - constant fragment
     for name, days, table, col, kind in (
             ("canary_events", r.canary_events_days, "canary_events", "occurred_at", "iso"),
             ("schedule_runs", r.schedule_runs_days, "schedule_runs", "started_at", "iso"),

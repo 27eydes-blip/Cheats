@@ -306,6 +306,9 @@ class AlertsConfig:
     sms_to: list[str] = field(default_factory=list)
     twilio_url: str = "https://api.twilio.com/2010-04-01"
     timeout: float = 15.0
+    # A message that has failed this many delivery attempts and is still being retried shows as a red
+    # banner on the dashboard and a FAIL in `sentinel doctor` (it is retried 4 times in all).
+    retry_warn_attempts: int = 2
 
 
 @dataclass
@@ -646,6 +649,8 @@ def _check_alerts(a: AlertsConfig) -> None:
     for url in (a.sendgrid_url, a.twilio_url):
         if not url.startswith("https://"):
             raise ValueError(f"[alerts] {url}: alert APIs must use https://")
+    if not isinstance(a.retry_warn_attempts, int) or not 1 <= a.retry_warn_attempts <= 4:
+        raise ValueError("[alerts] retry_warn_attempts must be a whole number from 1 to 4")
     h, _, m = a.digest_time.partition(":")
     if not (h.isdigit() and m.isdigit() and int(h) < 24 and int(m) < 60):
         raise ValueError("[alerts] digest_time must be HH:MM")

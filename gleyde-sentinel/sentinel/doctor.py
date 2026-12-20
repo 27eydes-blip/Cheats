@@ -250,6 +250,23 @@ def check_alerts(cfg: Config, db: Database, now: float) -> list[Check]:
                              f"configure {ch} in [alerts] (sentinel setup) and run: sentinel alerts test"))
         else:
             out.append(Check(f"alerts.{ch}", f"Alerts by {ch}", PASS, f"{t.name} configured"))
+    out.extend(check_real_sends(cfg, db))
+    from sentinel.alerts.health import delivery_problems
+
+    probs = delivery_problems(cfg, db, now)
+    for ch, f in probs["failing"].items():
+        out.append(Check(f"alerts.failing.{ch}", f"Alerts getting through ({ch})", FAIL,
+                         f"{f['count']} message(s) could not be delivered since {f['since']} and nothing has gone "
+                         f"through on {ch} since: {f['last_error'] or 'unknown error'}",
+                         "fix the cause (server, sender, credentials, recipients), then: sentinel alerts test-send"))
+    retrying: dict[str, list[dict]] = {}
+    for r in probs["retrying"]:
+        retrying.setdefault(r["channel"], []).append(r)
+    for ch, rs in retrying.items():
+        out.append(Check(f"alerts.retrying.{ch}", f"Alerts being retried ({ch})", FAIL,
+                         f"{len(rs)} message(s) failed {max(r['attempts'] for r in rs)} time(s) and are still being "
+                         f"retried: {rs[-1]['error'] or 'unknown error'}",
+                         "fix the cause, then: sentinel alerts test-send (the outbox keeps retrying meanwhile)"))
     last = db.query_one("SELECT channel, status, error, at FROM alert_deliveries WHERE status NOT IN"
                         " ('queued', 'sending', 'in_flight', 'rate_limited', 'unknown') ORDER BY id DESC LIMIT 1")
     pending = db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status IN ('queued', 'sending', 'in_flight')"
@@ -277,6 +294,34 @@ def check_alerts(cfg: Config, db: Database, now: float) -> list[Check]:
                          f"{len(unknown)} message(s) were being sent when Sentinel stopped (last: {unknown[0]['channel']}"
                          f" at {unknown[0]['at']}); they may not have arrived and were not resent to avoid duplicates",
                          "check the recipients' inbox or phone; sentinel alerts list shows them as 'unknown'"))
+    return out
+
+
+def check_real_sends(cfg: Config, db: Database) -> list[Check]:
+    """WARN until a real test message has been accepted by the provider AND a person confirmed it arrived."""
+    from sentinel.alerts.health import test_send_status
+
+    out = []
+    for ch, st in test_send_status(cfg, db).items():
+        name, cid = f"Real {ch} test", f"alerts.realsend.{ch}"
+        state, good, last = st["state"], st["good"], st["last"]
+        if state == "confirmed":
+            out.append(Check(cid, name, PASS, f"{st['transport']} test sent {good['at']} and confirmed received "
+                             f"{good['confirmed_at']}"))
+        elif state == "accepted":
+            out.append(Check(cid, name, WARN, f"{st['transport']} accepted the test sent {good['at']}, but nobody "
+                             "has confirmed it arrived",
+                             "check the inbox/phone (and spam), then: sentinel alerts confirm <code from the message>"))
+        elif state == "stale":
+            out.append(Check(cid, name, WARN, f"the {ch} settings changed since the last test ({last['at']})",
+                             f"sentinel alerts test-send --channel {ch}, then confirm the code"))
+        elif state == "failed":
+            out.append(Check(cid, name, WARN, f"the last {ch} test ({last['at']}) failed: "
+                             f"{redact(last['error'] or '')[:200]}",
+                             f"fix it, then: sentinel alerts test-send --channel {ch}"))
+        else:
+            out.append(Check(cid, name, WARN, f"no real {ch} test message has ever been sent: real delivery is "
+                             "unproven", f"sentinel alerts test-send --channel {ch}, then confirm the code"))
     return out
 
 

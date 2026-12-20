@@ -41,7 +41,8 @@ dashboard, and they are redacted where they could appear.
 |---|---|---|
 | `scans`, `scan_results` | One row per scan; per-file path, hash, size, score, reasons | `scan_history_days` (365). A scan that quarantined a file keeps its row and the flagged results; its clean-file results are purged |
 | `quarantine` | Record of each quarantined file (original path, hash, status) | Never: the record lives as long as the vault file |
-| `alerts`, `alert_deliveries` | Alert title and detail lines (paths, hashes, counts) and delivery status | `alerts_days` (365); open, unacknowledged alerts are never purged |
+| `alerts`, `alert_deliveries` | Alert title and detail lines (paths, hashes, counts), delivery status and the provider's redacted response | `alerts_days` (365); open, unacknowledged alerts are never purged |
+| `alert_test_sends` | Real test sends (`sentinel alerts test-send`): channel, recipients, the provider's response (SMTP reply, message id / SID, delivery status; redacted, no secrets), the confirmation code and when a person confirmed it | `alerts_days` (365); the newest successful test per channel is always kept, as delivery proof |
 | `canaries`, `canary_events` | Decoy files and what touched them | `canary_events_days` (365) |
 | `heartbeats`, `uptime` | Service liveness | `uptime_days` (400) |
 | `websites`, `web_checks` | Monitored URLs and check results | `web_checks_days` (180) |

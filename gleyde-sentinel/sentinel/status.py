@@ -93,6 +93,11 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
     problems = [f"{watchers[k]['label']}: {watchers[k]['message']}" for k in down]
     if blocked or live:
         problems.append("QUARANTINE BLOCKED: " + redact((blocked or {}).get("message") or live or ""))
+    from sentinel.alerts.health import delivery_problems, test_send_status
+
+    delivery = delivery_problems(cfg, db, now)
+    problems.extend("ALERTS NOT GETTING THROUGH: " + line for line in delivery["lines"])
+    real_tests = {ch: t["state"] for ch, t in test_send_status(cfg, db).items()}
     overdue = [{"name": o["name"], "next_due_epoch": o["next_due_epoch"]} for o in S.overdue(cfg, db)]
     c = cfg.client
     return {
@@ -115,4 +120,5 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
                 "blocked_detail": {k: redact(str(v)) for k, v in blocked.items()} if blocked else None,
                 "live_blocker": redact(live) if live else None, "auto_quarantine": cfg.quarantine.auto_quarantine},
         "ruleset": ruleset,
+        "alert_delivery": {"problems": delivery["lines"], "real_test": real_tests},
     }

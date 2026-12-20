@@ -222,6 +222,26 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     error     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_deliveries_channel ON alert_deliveries(channel, epoch);
+-- Real test sends (sentinel alerts test-send): what the provider answered, and whether a person
+-- confirmed the message arrived (sentinel alerts confirm CODE). settings_fp is a hash of the channel's
+-- settings (transport, server, sender, recipients; never a secret): a confirmation stops counting once
+-- those change.
+CREATE TABLE IF NOT EXISTS alert_test_sends (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel      TEXT NOT NULL,
+    transport    TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    epoch        REAL NOT NULL,
+    ok           INTEGER NOT NULL,
+    response     TEXT,
+    error        TEXT,
+    recipients   INTEGER NOT NULL DEFAULT 0,
+    code         TEXT,
+    settings_fp  TEXT,
+    provider_status TEXT,
+    confirmed_at TEXT,
+    confirmed_by TEXT
+);
 CREATE TABLE IF NOT EXISTS intel_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256      TEXT NOT NULL,
@@ -248,6 +268,7 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("alert_deliveries", "payload", "TEXT"),  # queued message (redacted), removed once final
     ("alert_deliveries", "attempts", "INTEGER NOT NULL DEFAULT 0"),
     ("alert_deliveries", "next_epoch", "REAL"),  # queued: not before this time (retry backoff)
+    ("alert_deliveries", "response", "TEXT"),  # what a real provider answered (queue id, message id), JSON
     ("uptime", "stopped_clean", "INTEGER NOT NULL DEFAULT 0"),  # ended by a clean shutdown (planned)
     ("alerts", "acked_at", "TEXT"),  # acknowledged (sentinel alerts ack / dashboard); cleared if it happens again
     ("alerts", "acked_by", "TEXT"),

@@ -74,7 +74,14 @@ class Transport(Protocol):
     name: str
     real: bool
 
-    def send(self, msg: Message) -> None: ...
+    def send(self, msg: Message) -> dict[str, Any] | None: ...
+
+
+# What a real provider said when it took a message. Kept so an operator can see the actual answer
+# (an SMTP queue id, a SendGrid message id, a Twilio message SID and status), never the message itself.
+# "Accepted" is all it proves: the provider took the message. Whether it reached an inbox or a phone is
+# only known when a person confirms it (``sentinel alerts confirm``) or, for SMS, from Twilio's later
+# delivery status.
 
 
 def dry_run_forced() -> bool:
@@ -166,9 +173,31 @@ class SmtpTransport:
                     conn.starttls(context=ctx)
                 if self.user:
                     conn.login(self.user, self.password or "")
-                conn.send_message(em)
+                reply: list[tuple[int, bytes]] = []
+                data = getattr(conn, "data", None)
+                if callable(data):
+                    def data_and_keep_reply(m: Any) -> Any:  # smtplib drops the server's answer to DATA
+                        r = data(m)
+                        reply.append(r)
+                        return r
+
+                    conn.data = data_and_keep_reply
+                refused = conn.send_message(em)
+                refused = refused if isinstance(refused, dict) else {}
         except (OSError, smtplib.SMTPException) as exc:
             raise DeliveryError(f"SMTP {self.a.smtp_host}:{self.a.smtp_port}: {type(exc).__name__}: {exc}") from None
+        code, text = reply[-1] if reply else (0, b"")
+        receipt: dict[str, Any] = {"provider": "smtp", "server": f"{self.a.smtp_host}:{self.a.smtp_port}",
+                                   "response": f"{code} {_text(text)}".strip(), "accepted": [
+                                       t for t in msg.to if t not in refused]}
+        if refused:  # some recipients refused, the rest accepted: smtplib does not raise for that
+            receipt["refused"] = {str(k): f"{v[0]} {_text(v[1])}" for k, v in refused.items()}
+        return receipt
+
+
+def _text(value: Any) -> str:
+    raw = value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
+    return redact(" ".join(raw.split()))[:300]
 
 
 def ehlo_name() -> str:
@@ -210,6 +239,8 @@ class SendGridTransport:
             raise DeliveryError(f"SendGrid: {type(exc).__name__}: {exc}") from None
         if r.status_code >= 300:
             raise DeliveryError(f"SendGrid: HTTP {r.status_code}: {r.text[:200]}")
+        return {"provider": "sendgrid", "response": f"HTTP {r.status_code}",
+                "message_id": r.headers.get("X-Message-Id", ""), "accepted": list(msg.to)}
 
 
 class TwilioTransport:
@@ -223,7 +254,7 @@ class TwilioTransport:
 
     def send(self, msg: Message) -> None:
         url = f"{self.a.twilio_url.rstrip('/')}/Accounts/{self._sid}/Messages.json"
-        errors = []
+        errors, messages = [], []
         try:
             with _http_client(self.a.timeout, self.http_transport) as c:
                 for to in msg.to:
@@ -231,10 +262,42 @@ class TwilioTransport:
                                auth=(self._sid, self._token))
                     if r.status_code >= 300:
                         errors.append(f"{to}: HTTP {r.status_code}: {r.text[:200]}")
+                    else:
+                        messages.append({"to": to, "response": f"HTTP {r.status_code}", **_twilio_fields(r)})
         except Exception as exc:  # noqa: BLE001
             raise DeliveryError(f"Twilio: {type(exc).__name__}: {exc}") from None
         if errors:
             raise DeliveryError("Twilio: " + "; ".join(errors))
+        return {"provider": "twilio", "messages": messages, "accepted": [m["to"] for m in messages]}
+
+    def message_status(self, message_sid: str) -> dict[str, Any]:
+        """Twilio's current status for one message (queued, sent, delivered, undelivered, failed)."""
+        if not message_sid.isalnum():
+            raise DeliveryError("Twilio: bad message id")
+        url = f"{self.a.twilio_url.rstrip('/')}/Accounts/{self._sid}/Messages/{message_sid}.json"
+        try:
+            with _http_client(self.a.timeout, self.http_transport) as c:
+                r = c.get(url, auth=(self._sid, self._token))
+        except Exception as exc:  # noqa: BLE001
+            raise DeliveryError(f"Twilio: {type(exc).__name__}: {exc}") from None
+        if r.status_code >= 300:
+            raise DeliveryError(f"Twilio: HTTP {r.status_code}: {r.text[:200]}")
+        return _twilio_fields(r)
+
+
+TWILIO_FINAL = ("delivered", "undelivered", "failed", "canceled", "read")
+
+
+def _twilio_fields(r: Any) -> dict[str, Any]:
+    """The parts of Twilio's answer worth keeping: its message SID, status and any error. Not the body."""
+    try:
+        j = r.json()
+    except ValueError:
+        return {}
+    out = {"sid": str(j.get("sid") or ""), "status": str(j.get("status") or "")}
+    if j.get("error_code"):
+        out["error"] = _text(f"{j.get('error_code')} {j.get('error_message') or ''}")
+    return out
 
 
 def build_transports(cfg: C.Config, http_transport: Any = None,

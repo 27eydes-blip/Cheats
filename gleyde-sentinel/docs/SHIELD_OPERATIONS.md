@@ -127,6 +127,21 @@ per hour says how many. Nothing is dropped: every alert is on the dashboard.
 Routing per client: `[client.routes]` overrides `[alerts.routes]` per severity;
 `[client] email_to / sms_to` override the `[alerts]` recipients.
 
+### Proving real delivery
+
+Until a real test message has been sent **and** someone confirmed it arrived, `sentinel doctor` shows a
+WARN per real channel. Do this at onboarding and after any change to recipients, sender or server
+(full checklist: `docs/sentinel/FIRST-REAL-SEND.md` at the repository root):
+
+```
+sentinel alerts test-send            # or --channel email / --channel sms; prints the provider's reply
+sentinel alerts confirm GS-XXXXXX    # the code from the message that arrived
+```
+
+If real alerts start failing, the dashboard shows a red "ALERTS NOT GETTING THROUGH" banner, `sentinel
+status` reports it as a problem and `sentinel doctor` shows FAIL once a message has failed
+`[alerts] retry_warn_attempts` times (default 2) or was given up on with no later success.
+
 ## 5. Monthly report
 
 - Written by the scheduler service on the 1st (or the first time it runs after) for the

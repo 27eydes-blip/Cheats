@@ -886,6 +886,50 @@ def cmd_alerts_test(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK if all(d["status"] in ("sent", "dry-run") for d in res.deliveries) else EXIT_ERROR
 
 
+def cmd_alerts_test_send(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.alerts import testsend as TS
+
+    try:
+        outcomes = TS.send_test(cfg, _open(cfg), args.channel, wait=args.wait, force=args.force)
+    except TS.SendTestError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if args.json:
+        print(json.dumps([o.as_dict() for o in outcomes], indent=2))
+    else:
+        for o in outcomes:
+            word = "DELIVERED TO PROVIDER" if o.ok else "FAILED"
+            print(f"{o.channel:5}  {word}  via {o.transport} to {o.recipients} recipient(s)")
+            if o.response:
+                for k, v in o.response.items():
+                    if k != "accepted":
+                        print(f"       provider {k}: {json.dumps(v) if not isinstance(v, str) else v}")
+            if o.provider_status:
+                print(f"       delivery status (Twilio): {o.provider_status}")
+            for n in o.notes:
+                print(f"       note: {n}")
+            if o.error:
+                print(f"       error: {o.error}")
+            if o.ok:
+                print(f"       Now check that it arrived (look in spam too), then run: sentinel alerts confirm {o.code}")
+    return EXIT_OK if outcomes and all(o.ok for o in outcomes) else EXIT_ERROR
+
+
+def cmd_alerts_confirm(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.alerts import testsend as TS
+
+    try:
+        row = TS.confirm(_open(cfg), args.code)
+    except TS.SendTestError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if row["already"]:
+        print(f"{row['channel']}: already confirmed at {row['confirmed_at']}")
+    else:
+        print(f"{row['channel']}: confirmed. The {row['transport']} test sent {row['at']} reached a person.")
+    return EXIT_OK
+
+
 def cmd_alerts_digest(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import CheckResult
 
@@ -1679,6 +1723,17 @@ def build_parser() -> argparse.ArgumentParser:
     alt = als.add_parser("test", help="send a test alert through the configured channels")
     alt.add_argument("--channel", action="append", choices=["email", "sms"])
     alt.set_defaults(func=cmd_alerts_test)
+    ats = als.add_parser("test-send", help="send a REAL test email/SMS to the configured recipients now and show "
+                                           "what the provider answered (not in dry-run)")
+    ats.add_argument("--channel", action="append", choices=["email", "sms"], help="default: every real channel")
+    ats.add_argument("--wait", type=float, default=20.0, metavar="SECONDS",
+                     help="SMS: ask Twilio for the delivery status for up to this long (0: don't)")
+    ats.add_argument("--force", action="store_true", help="send even if a test went out in the last minute")
+    ats.add_argument("--json", action="store_true")
+    ats.set_defaults(func=cmd_alerts_test_send)
+    acf = als.add_parser("confirm", help="record that a person received a test message (the code in it)")
+    acf.add_argument("code", metavar="CODE", help="e.g. GS-7K2Q9M")
+    acf.set_defaults(func=cmd_alerts_confirm)
     ack = als.add_parser("ack", help="acknowledge alerts (they stop counting as open; they reopen if it happens again)")
     ack.add_argument("ids", nargs="*", type=int, metavar="ID")
     ack.add_argument("--all-open", action="store_true", help="every open (unacknowledged) alert")

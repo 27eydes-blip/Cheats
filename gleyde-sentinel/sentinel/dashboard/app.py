@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.templating import Jinja2Templates
 
 from sentinel import __version__, audit, keystore
+from sentinel.alerts.health import delivery_problems, test_send_status
 from sentinel.canary.health import file_watcher_health, scheduler_health, watcher_health
 from sentinel.config import Config
 from sentinel.dashboard import auth, reports
@@ -117,6 +118,7 @@ def create_app(cfg: Config, db: Database | None = None,
         return templates.TemplateResponse(request, name, {
             "version": __version__, "health": health, "files_health": file_watcher_health(cfg, db),
             "key_blocked": keystore.blocked_state(db), "sched_health": scheduler_health(cfg, db),
+            "alert_problems": delivery_problems(cfg, db),
             "csrf": sess.csrf if sess else "", "client": cfg.client, **ctx})
 
     # ---- login ---------------------------------------------------------
@@ -286,6 +288,7 @@ def create_app(cfg: Config, db: Database | None = None,
                     limits=eng_limits, test_msg=msg, test_ok=test in ("sent", "queued"),
                     summaries=db.query("SELECT * FROM alert_deliveries WHERE kind='summary' ORDER BY id DESC LIMIT 10"),
                     transports={k: (getattr(v, "name", "-"), getattr(v, "real", False)) for k, v in tr.items()},
+                    real_tests=test_send_status(cfg, db),
                     digests=db.query("SELECT * FROM alert_deliveries WHERE kind='digest' ORDER BY id DESC LIMIT 10"))
 
     @app.post("/alerts/{alert_id}/ack")

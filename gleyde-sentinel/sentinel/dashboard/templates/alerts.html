@@ -21,6 +21,17 @@ Routes: {% for sev, chans in routes.items() %}<span class="mono">{{ sev }} &rarr
     <button class="btn" type="submit" style="background:none;cursor:pointer">Send test alert</button>
   </form>
 </div>
+<h2>Real delivery proof</h2>
+{% if real_tests %}
+<table><tr><th>Channel</th><th>Via</th><th>State</th><th>Detail</th></tr>
+{% for ch, t in real_tests.items() %}<tr><td>{{ ch }}</td><td class="mono">{{ t.transport }}</td>
+<td>{{ {'confirmed': 'Proven: received', 'accepted': 'Sent, not confirmed', 'stale': 'Settings changed since test',
+        'failed': 'Last test failed', 'never': 'Never tested'}[t.state] }}</td>
+<td>{% if t.state == 'confirmed' %}sent {{ t.good.at }}, confirmed {{ t.good.confirmed_at }}{% elif t.state == 'accepted' %}provider accepted it {{ t.good.at }}; type the code from the message: <span class="mono">sentinel alerts confirm GS-…</span>{% elif t.last %}{{ t.last.at }}: {{ t.last.error or 'settings changed' }}{% else %}run <span class="mono">sentinel alerts test-send</span>{% endif %}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No channel sends for real yet (email and SMS are dry-run), so no alert leaves this computer.</div>{% endif %}
+<div class="sub" style="margin-top:6px">A real test is sent with <span class="mono">sentinel alerts test-send</span> on this computer.
+A provider accepting a message is not proof it arrived: it counts once a person types back the code it carries.</div>
 <h2>Delivery</h2>
 <table><tr><th>Period</th><th>Alerts</th><th>Sent</th><th>Dry-run</th><th>Suppressed (rate limit)</th><th>Failed</th></tr>
 {% for label in ['24h', '7d', 'all'] %}<tr><td>{{ label }}</td><td>{{ stats[label].alerts }}</td><td>{{ stats[label].get('sent', 0) }}</td><td>{{ stats[label].get('dry-run', 0) }}</td><td>{{ stats[label].get('rate_limited', 0) }}</td><td>{{ stats[label].get('failed', 0) }}</td></tr>{% endfor %}

@@ -33,6 +33,16 @@ def test_install_credentials_from_the_environment(cfg: Config, monkeypatch, priv
     assert f"GLEYDE_SMTP_PASSWORD={PW}" in text and "NOT_A_CREDENTIAL" not in text
     if os.name == "posix":
         assert path.stat().st_mode & 0o077 == 0 and path.parent.stat().st_mode & 0o077 == 0
+    # the install is in the audit log, with the names but never the values (this event was once dropped
+    # silently because it was not registered)
+    from sentinel.db import Database
+
+    db = Database(cfg.db_path)
+    try:
+        [row] = db.query("SELECT detail FROM audit_log WHERE event='credentials_installed'")
+        assert "GLEYDE_SMTP_PASSWORD" in row["detail"] and PW not in row["detail"]
+    finally:
+        db.close()
 
 
 def test_services_load_the_file_without_overriding_the_environment(cfg: Config, monkeypatch, privileged):
