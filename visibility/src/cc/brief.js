@@ -35,3 +35,25 @@ export function briefRows(brief) {
 }
 
 export const briefText = (brief) => briefRows(brief).map(([l, v]) => `${l}: ${v}`).join('\n');
+
+// The prospect's first name on a /team booking (Tristan, 2026-12-20). A meeting was booked with no
+// contact name and no live confirmation, and nobody showed. The caller must get a real first name on
+// the call, so job titles and fillers are refused. Returns the cleaned name or throws a 400.
+const NOT_A_NAME = new Set(['owner', 'the owner', 'manager', 'the manager', 'boss', 'receptionist', 'front desk', 'office',
+  'office manager', 'staff', 'unknown', 'n/a', 'na', 'none', 'no name', 'idk', 'not sure', 'sir', 'maam', "ma'am", 'mr', 'mrs', 'ms',
+  'miss', 'dr', 'doctor', 'customer', 'prospect', 'test', 'him', 'her', 'them', 'guy', 'lady', 'woman', 'man', 'person', 'someone']);
+export function readFirstName(input, business) {
+  const v = String(input ?? '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  const low = v.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '');
+  const biz = String(business || '').trim().toLowerCase();
+  if (!v || (v.match(/\p{L}/gu) || []).length < 2 || NOT_A_NAME.has(low) || (biz && low === biz)) {
+    throw new HttpError(400, 'Enter their first name, as they said it on the call (not "owner" or the business name). No name, no booking: log Callback and try again.');
+  }
+  return v;
+}
+
+// The caller ticked "they said yes" after reading back the day, time, name and email.
+export function readConfirmedLive(input) {
+  if (input !== true) throw new HttpError(400, 'Read the day, time, their first name and email back to them, and tick the box once they say yes.');
+  return true;
+}

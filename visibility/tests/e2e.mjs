@@ -287,6 +287,14 @@ try {
   assert.equal(await caller.locator('.brief-grid [placeholder]').count(), 0, 'no example text in the boxes');
   await caller.fill('#bk-hook', 'Surprised ChatGPT did not know them');
   await caller.selectOption('#bk-interest', 'Interested, wants to see more');
+  log('booking waits for the read-back yes and a real first name');
+  await caller.click('.submit-result');
+  await caller.waitForFunction(() => /tick the box/.test([...document.querySelectorAll('.panel .form-status.error')].pop()?.textContent || ''));
+  await caller.check('#bk-confirmed');
+  await caller.fill('#bk-name', 'Owner');
+  await caller.click('.submit-result');
+  await caller.waitForFunction(() => /first name/.test([...document.querySelectorAll('.panel .form-status.error')].pop()?.textContent || ''));
+  await caller.fill('#bk-name', 'Dana Reyes');
   assert.equal(await caller.inputValue('#bk-note'), 'Owner interested, wants Sam on the call.', 'notes typed before carry into the booking form');
   assert.equal(await caller.locator('#call-note').isVisible(), false, 'no second notes box');
   await caller.screenshot({ path: out + 'cc-brief.png', fullPage: true });
