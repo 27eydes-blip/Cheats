@@ -45,7 +45,7 @@ async function setup() {
 
 // a full closing brief, as the /team booking form sends it (MEETINGS.closingBrief in config.js)
 const BRIEF = { bestPhone: '918-555-0142', hook: 'Was surprised ChatGPT did not know them', concerns: 'None', interest: 'Interested, wants to see more' };
-const BOOK = { prospectName: 'Dana Reyes', contactRole: 'Owner', brief: BRIEF };
+const BOOK = { prospectName: 'Dana Reyes', contactRole: 'Owner', brief: BRIEF, confirmedLive: true };
 
 const CSV = `Business,Owner,Phone,Website,City,State,Industry
 "Acme Plumbing, LLC",Dana,(918) 555-0142,${GOOD_HOST},Tulsa,OK,Plumber
@@ -1430,12 +1430,23 @@ test('closing brief: every booking from /team must carry it; saved with the meet
   const base = { leadId: lead.id, startsAt: slot.start, prospectEmail: 'dana@acme.example' };
   assert.equal((await api('alex', 'POST', '/meetings', { ...base, prospectName: 'Dana Reyes', contactRole: 'Owner' })).status, 400, 'no brief, no booking');
   assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, prospectName: '' })).status, 400, 'name needed');
+  // Tristan, Dec 20 2026: a real first name and a spoken yes, or no booking
+  for (const bad of ['Owner', 'the owner', 'n/a', 'Unknown', '?', 'J', 'Ma’am', 'acme plumbing', 'Manager.']) {
+    const r = await api('alex', 'POST', '/meetings', { ...base, ...BOOK, prospectName: bad });
+    assert.equal(r.status, 400, `"${bad}" is not a first name`);
+    assert.match(r.body.error, /first name/);
+  }
+  for (const live of [undefined, false, 'yes']) {
+    const r = await api('alex', 'POST', '/meetings', { ...base, ...BOOK, confirmedLive: live });
+    assert.equal(r.status, 400, `confirmedLive ${live} is not a yes`);
+    assert.match(r.body.error, /tick the box/);
+  }
   assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, brief: { ...BRIEF, hook: '' } })).status, 400);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 0, 'nothing was booked by the failed tries');
   const ok = await api('alex', 'POST', '/meetings', { ...base, ...BOOK });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   const slot2 = (await api('alex', 'GET', '/slots')).body.slots[0];
-  assert.equal((await api('alex', 'POST', '/meetings', { ...base, startsAt: slot2.start, prospectName: 'Dana Reyes', brief: { bestPhone: '1', hook: 'x', interest: 'Curious, not sold yet' } })).status, 200, 'role, concerns and anything else are optional');
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, startsAt: slot2.start, prospectName: 'Dana', confirmedLive: true, brief: { bestPhone: '1', hook: 'x', interest: 'Curious, not sold yet' } })).status, 200, 'role, concerns and anything else are optional');
   const mine = (await api('alex', 'GET', '/meetings')).body.meetings.find((x) => x.id === ok.body.meetingId);
   assert.deepEqual(JSON.parse(mine.brief), BRIEF, 'the caller who booked sees their own brief');
   assert.deepEqual(JSON.parse((await api('sam', 'GET', '/meetings')).body.meetings.find((x) => x.id === ok.body.meetingId).brief), BRIEF, 'owners see it');
