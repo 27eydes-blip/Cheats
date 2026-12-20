@@ -45,7 +45,7 @@ def wait_rows(db, sql, params=(), n=1, timeout=6.0):
 
 @pytest.fixture
 def wallet(cfg: Config, db, tmp_path: Path) -> str:
-    canaries = deploy(cfg, db, tmp_path / "share")
+    canaries = deploy(cfg, db, tmp_path / "share", ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"])
     return next(c.path for c in canaries if c.path.endswith("wallet_backup.txt"))
 
 

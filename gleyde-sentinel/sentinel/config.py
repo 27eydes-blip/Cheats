@@ -114,9 +114,13 @@ class QuarantineConfig:
 
 @dataclass
 class CanaryConfig:
-    bait_files: list[str] = field(
-        default_factory=lambda: ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
-    )
+    # What kind of office this is: picks believable decoy names and contents (canary/profiles.py).
+    # general | accounting | medical | dental | legal
+    office_type: str = "general"
+    # Explicit decoy file names. Empty (the default): the office type's names, spread over the folders.
+    bait_files: list[str] = field(default_factory=list)
+    # How many decoys go in each folder when they are spread over several.
+    per_location: int = 3
     # Seconds between access-time polls (fallback for platforms without open events).
     poll_interval: float = 5.0
     # Identical events on the same file within this window are logged once.
@@ -593,6 +597,18 @@ def _check_fleet(cfg: "Config") -> None:
             raise ValueError("[fleet_server] allowed_hosts: host names only (no scheme, port or path)")
 
 
+def _check_canary(c: CanaryConfig) -> None:
+    from sentinel.canary.profiles import OFFICE_TYPES
+
+    if c.office_type not in OFFICE_TYPES:
+        raise ValueError(f"[canary] office_type must be one of: {', '.join(OFFICE_TYPES)}")
+    if isinstance(c.per_location, bool) or not isinstance(c.per_location, int) or not 1 <= c.per_location <= 5:
+        raise ValueError("[canary] per_location must be a whole number from 1 to 5")
+    for n in c.bait_files:
+        if not isinstance(n, str) or not n or any(ch in n for ch in '/\\\x00') or n in (".", ".."):
+            raise ValueError(f"[canary] bait_files: {n!r} is not a plain file name")
+
+
 def _check_client(c: ClientConfig) -> None:
     for sev, chans in c.routes.items():
         if sev not in SEVERITIES:
@@ -691,6 +707,7 @@ def load_config(path: str | Path | None = None) -> Config:
             raise ValueError(f"unknown config key: {key}")
     _check_alerts(cfg.alerts)
     _check_client(cfg.client)
+    _check_canary(cfg.canary)
     if any(f not in ("html", "pdf") for f in cfg.reports.formats):
         raise ValueError("[reports] formats: use html and/or pdf")
     if not (0 < cfg.reports.uptime_target <= 100):

@@ -28,7 +28,7 @@ from sentinel.config import ENV_QUARANTINE_KEY, Config, load_config
 
 ENV_DASHBOARD_PASSWORD = "GLEYDE_DASHBOARD_PASSWORD"  # nosec B105 - name of an environment variable, not a secret
 ANSWER_KEYS = {"config_path", "data_dir", "client_name", "machine_name", "plan", "protect", "quick_daily",
-               "full_weekly", "canary_dirs", "email_transport", "email_from", "email_to", "smtp_host", "smtp_port",
+               "full_weekly", "canary_dirs", "office_type", "email_transport", "email_from", "email_to", "smtp_host", "smtp_port",
                "smtp_security", "sms_transport", "sms_from", "sms_to", "report_to", "email_monthly",
                "install_services", "file_watcher", "test_alerts", "key_store"}
 
@@ -47,7 +47,8 @@ class Answers:
     protect: list[str] = field(default_factory=list)
     quick_daily: str = "02:30"  # nightly quick scan, local time
     full_weekly: str = "sun@03:30"  # weekly full scan
-    canary_dirs: list[str] = field(default_factory=list)  # empty: the first protected folder
+    canary_dirs: list[str] = field(default_factory=list)  # empty: protected folders, Documents, shared drives
+    office_type: str = "general"  # general | accounting | medical | dental | legal: picks the decoy names
     email_transport: str = "dry-run"  # dry-run | smtp | sendgrid
     email_from: str = ""
     email_to: list[str] = field(default_factory=list)
@@ -90,6 +91,10 @@ class Answers:
             raise SetupError("email recipients must be email addresses")
         if any(not re.fullmatch(r"\+?[0-9 ()-]{6,20}", x) for x in self.sms_to):
             raise SetupError("SMS recipients must be phone numbers, e.g. +15551230000")
+        from sentinel.canary.profiles import OFFICE_TYPES
+
+        if self.office_type not in OFFICE_TYPES:
+            raise SetupError(f"office_type: one of {', '.join(OFFICE_TYPES)}")
         if self.key_store not in ("auto", "keychain", "env"):
             raise SetupError("key_store: auto, keychain or env")
         from sentinel import schedule as S
@@ -157,6 +162,9 @@ def render_config(a: Answers) -> str:
         f"sms_from = {_q(a.sms_from)}",
         f"sms_to = {_list(a.sms_to)}",
         "",
+        "[canary]",
+        f"office_type = {_q(a.office_type)}",
+        "",
         "[reports]",
         f"email_monthly = {'true' if a.email_monthly and (a.report_to or a.email_to) else 'false'}",
         f"email_to = {_list(a.report_to)}",
@@ -186,7 +194,6 @@ def apply(a: Answers, *, password: str | None, force: bool = False, runner: Call
           key_shown: Callable[[str], None] | None = None) -> tuple[Config, list[Step]]:
     """Do the setup. Returns the loaded config and what each step did."""
     from sentinel import schedule as S
-    from sentinel.canary import CanaryError, deploy
     from sentinel.dashboard import auth
     from sentinel.db import Database
 
@@ -243,16 +250,19 @@ def apply(a: Answers, *, password: str | None, force: bool = False, runner: Call
     steps.append(Step("schedules", True, (f"added {', '.join(added)}" if added else "already present")
                       + f" (quick scan daily at {a.quick_daily}, full scan weekly {a.full_weekly}, local time)"))
 
-    # decoy files
-    targets = a.canary_dirs or a.protect[:1]
-    placed = []
-    for d in targets:
-        try:
-            placed += [c.path for c in deploy(cfg, db, d)]
-        except CanaryError:
-            steps.append(Step("decoy files", True, f"{d}: already has decoy files (left as they are)"))
-    if placed:
-        steps.append(Step("decoy files", True, f"{len(placed)} decoy file(s) in {', '.join(targets)}"))
+    # decoy files: several places (main folders, Documents, shared drives), a different mix in each
+    from sentinel.canary import deploy_many, suggested_locations
+
+    targets = a.canary_dirs or suggested_locations(a.protect)
+    res = deploy_many(cfg, db, targets)
+    for d, why in res.skipped.items():
+        steps.append(Step("decoy files", True, f"{d}: skipped ({why})"))
+    if res.placed:
+        where = sorted({str(Path(c.path).parent) for c in res.placed})
+        steps.append(Step("decoy files", True, f"{len(res.placed)} decoy file(s) in {len(where)} folder(s): "
+                          + ", ".join(where)))
+    elif not res.skipped:
+        steps.append(Step("decoy files", False, "no folder to put decoy files in"))
 
     # alert test
     if test_alerts if test_alerts is not None else a.test_alerts:
@@ -434,8 +444,17 @@ def interview(p: Prompter, config_path: str = "sentinel.toml") -> tuple[Answers,
     a.quick_daily = p.text("   Quick scan every night at", "02:30")
     a.full_weekly = p.text("   Full scan every week on (day@time)", "sun@03:30")
     a.file_watcher = p.yes("   Also scan new and changed files as they appear (real-time)?", False)
-    o("\n4. Decoy files: harmless bait files. If anything opens them, you get an alert at once.")
-    a.canary_dirs = p.items("   Put decoy files in", a.protect[:1])
+    o("\n4. Decoy files: harmless fake files with believable names. If anything changes them, you get an alert.")
+    from sentinel.canary import suggested_locations
+    from sentinel.canary.profiles import OFFICE_LABELS, OFFICE_TYPES, decoy_names
+
+    for t in OFFICE_TYPES:
+        o(f"     {t:<11} {OFFICE_LABELS[t]}")
+    a.office_type = p.choice("   What kind of office is this?", list(OFFICE_TYPES), "general")
+    o("   Decoys will be named like: " + ", ".join(f'"{n}"' for n in decoy_names(a.office_type)[:3]))
+    o("   They hold invented records only (no real data). Tell staff not to open or move them.")
+    a.canary_dirs = p.items("   Put decoy files in (main folders, Documents, shared drives)",
+                            suggested_locations(a.protect))
     o("\n5. Alerts")
     a.email_to = p.items("   Email alerts to (blank = none)", [])
     if a.email_to:

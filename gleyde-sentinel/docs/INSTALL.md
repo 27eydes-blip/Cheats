@@ -113,8 +113,12 @@ The wizard asks its questions in plain English, in nine numbered sections. Press
   ```
 
   **Do not** use `setx /M` for these either: every account on the PC could read them.
-* **Decoy files (canaries)**: the wizard places a few harmless decoy documents in the first
-  protected folder. Tell the staff not to open them. If one is changed, that is an alert.
+* **Decoy files (canaries)**: the wizard asks what kind of office this is (general, accounting,
+  medical, dental, legal) and places believable decoys ("Payroll Master.xlsx", "Patient Billing.xlsx",
+  ...) holding invented records in the protected folders, Documents and any writable shared drive.
+  Tell the staff not to open or move them. If one is changed, that is an alert. On Windows only
+  changes, renames and deletes are caught, not plain reads (see `docs/sentinel/DECOYS.md` at the
+  repository root).
 * At the end the wizard installs three Task Scheduler tasks (canary watcher, scheduler, and optionally the
   file watcher) and prints a health summary.
 

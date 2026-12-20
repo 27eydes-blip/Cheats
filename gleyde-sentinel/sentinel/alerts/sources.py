@@ -71,12 +71,12 @@ def canary_events(cfg: Config, db: Database, now: float) -> list[AlertInput]:
     for r in rows:
         if r["suppressed"]:
             continue
+        from sentinel.canary.describe import describe
+
         who = r["process"] or "unknown process"
         # Process name, pid, user and executable path only: command lines can hold secrets.
-        out.append(AlertInput("canary", f"{r['path']}:{r['exe'] or who}", f"Canary {r['event_type']}: {r['path']}",
-                              [f"Bait file: {r['path']}", f"Event: {r['event_type']} at {r['occurred_at']}",
-                               f"Process: {who}" + (f" (pid {r['pid']})" if r["pid"] else ""),
-                               f"Executable: {r['exe'] or 'unknown'}", f"User: {r['username'] or 'unknown'}"]))
+        title, lines = describe(cfg, dict(r))
+        out.append(AlertInput("canary", f"{r['path']}:{r['exe'] or who}", title, lines))
     if rows:
         _set_wm(db, "canary", rows[-1]["id"])
     return out

@@ -14,6 +14,8 @@ from sentinel.config import Config
 from sentinel.core import run_scan
 
 LINUX = sys.platform.startswith("linux")
+# The decoy names used before office types existed; still supported through [canary] bait_files.
+LEGACY = ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
 
 
 def wait_for(db, sql: str, params=(), timeout: float = 6.0):
@@ -32,7 +34,7 @@ def bait_dir(tmp_path: Path) -> Path:
 
 
 def test_deploy_creates_three_baits_with_unique_tokens(cfg: Config, db, bait_dir: Path):
-    canaries = deploy(cfg, db, bait_dir)
+    canaries = deploy(cfg, db, bait_dir, LEGACY)
     names = sorted(Path(c.path).name for c in canaries)
     assert names == ["client_list.docx", "passwords.xlsx", "wallet_backup.txt"]
     tokens = {c.token for c in canaries}
@@ -44,7 +46,7 @@ def test_deploy_creates_three_baits_with_unique_tokens(cfg: Config, db, bait_dir
 
 
 def test_office_baits_are_valid_zip_documents(cfg: Config, db, bait_dir: Path):
-    canaries = {Path(c.path).name: c for c in deploy(cfg, db, bait_dir)}
+    canaries = {Path(c.path).name: c for c in deploy(cfg, db, bait_dir, LEGACY)}
     with zipfile.ZipFile(canaries["passwords.xlsx"].path) as zf:
         assert zf.testzip() is None
         assert "xl/worksheets/sheet1.xml" in zf.namelist()
@@ -57,7 +59,7 @@ def test_deploy_never_overwrites(cfg: Config, db, bait_dir: Path):
     bait_dir.mkdir()
     (bait_dir / "passwords.xlsx").write_text("real file")
     with pytest.raises(CanaryError):
-        deploy(cfg, db, bait_dir)
+        deploy(cfg, db, bait_dir, LEGACY)
     assert (bait_dir / "passwords.xlsx").read_text() == "real file"
     assert db.active_canaries() == []
 
@@ -85,7 +87,7 @@ def test_record_logs_silently_to_db_and_jsonl(cfg: Config, db, bait_dir: Path, c
 
 @pytest.mark.skipif(not LINUX, reason="open/read events need inotify")
 def test_watcher_detects_read_with_process_attribution(cfg: Config, db, bait_dir: Path, capsys):
-    canaries = deploy(cfg, db, bait_dir)
+    canaries = deploy(cfg, db, bait_dir, LEGACY)
     target = next(c for c in canaries if c.path.endswith("wallet_backup.txt"))
     w = CanaryWatcher(cfg, db)
     w.start()
@@ -116,7 +118,7 @@ def test_watcher_detects_read_with_process_attribution(cfg: Config, db, bait_dir
 
 @pytest.mark.skipif(not LINUX, reason="inotify")
 def test_watcher_detects_copy_and_delete(cfg: Config, db, bait_dir: Path):
-    canaries = deploy(cfg, db, bait_dir)
+    canaries = deploy(cfg, db, bait_dir, LEGACY)
     target = next(c for c in canaries if c.path.endswith("passwords.xlsx"))
     w = CanaryWatcher(cfg, db, attribute_processes=False)
     w.start()

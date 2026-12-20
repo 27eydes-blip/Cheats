@@ -334,17 +334,47 @@ def cmd_quarantine_restore(cfg: Config, args: argparse.Namespace) -> int:
 
 # ---- canary --------------------------------------------------------------
 def cmd_canary_deploy(cfg: Config, args: argparse.Namespace) -> int:
-    from sentinel.canary import CanaryError, deploy
+    from sentinel.canary import deploy_many
 
-    try:
-        canaries = deploy(cfg, _open(cfg), args.directory)
-    except CanaryError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return EXIT_ERROR
-    for c in canaries:
+    if getattr(args, "office_type", None):
+        cfg.canary.office_type = args.office_type
+    dirs = args.directory or []
+    if not dirs:
+        from sentinel.canary import suggested_locations
+
+        dirs = suggested_locations(list(cfg.realtime.paths))
+    res = deploy_many(cfg, _open(cfg), dirs)
+    for c in res.placed:
         print(f"deployed {c.path}  token={c.token}")
+    for d, why in res.skipped.items():
+        print(f"skipped {d}: {why}", file=sys.stderr)
+    if not res.placed:
+        print("error: no decoy files were placed", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"{len(res.placed)} decoy file(s) ({cfg.canary.office_type} office) in "
+          f"{len({str(Path(c.path).parent) for c in res.placed})} folder(s). They hold invented records only.")
     print("A running watcher picks these up within one heartbeat interval.")
     _print_health(cfg, _open(cfg), only_if_down=True)
+    return EXIT_OK
+
+
+def cmd_canary_plan(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.canary import suggested_locations
+    from sentinel.canary.profiles import OFFICE_LABELS, OFFICE_TYPES, plan_placement
+
+    ot = args.office_type or cfg.canary.office_type
+    dirs = args.directory or suggested_locations(list(cfg.realtime.paths))
+    print(f"Office type: {ot} ({OFFICE_LABELS[ot]}). Other types: "
+          + ", ".join(t for t in OFFICE_TYPES if t != ot))
+    if not dirs:
+        print("No folders found: name them, e.g. sentinel canary plan C:/Shares D:/Office")
+        return EXIT_OK
+    for d, names in plan_placement(ot, dirs, cfg.canary.per_location).items():
+        print(f"  {d}")
+        for n in names:
+            print(f"      {n}")
+    print("Nothing was written. To place them: sentinel canary deploy" + (f" --office-type {ot}" if args.office_type else "")
+          + "".join(f' "{d}"' for d in (args.directory or [])))
     return EXIT_OK
 
 
@@ -1601,9 +1631,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     c = sub.add_parser("canary", help="bait files that detect intruders")
     cs = c.add_subparsers(dest="action", required=True)
-    cd = cs.add_parser("deploy", help="create bait files in a directory")
-    cd.add_argument("directory")
+    from sentinel.canary.profiles import OFFICE_TYPES
+
+    cd = cs.add_parser("deploy", help="create decoy files in one or more folders (default: the suggested ones)")
+    cd.add_argument("directory", nargs="*")
+    cd.add_argument("--office-type", choices=OFFICE_TYPES, help="names and contents to use (default: the config's)")
     cd.set_defaults(func=cmd_canary_deploy)
+    cpl = cs.add_parser("plan", help="show which decoys would go where, without writing anything")
+    cpl.add_argument("directory", nargs="*")
+    cpl.add_argument("--office-type", choices=OFFICE_TYPES)
+    cpl.set_defaults(func=cmd_canary_plan)
     cw = cs.add_parser("watch", help="monitor deployed canaries silently (Ctrl-C to stop)")
     cw.add_argument("--verbose", action="store_true", help="print a startup line to stderr")
     cw.set_defaults(func=cmd_canary_watch)

@@ -231,8 +231,11 @@ def test_first_check_skips_old_history(cfg: Config, db: Database):
                    (path, when))
     eng, tr = engine(cfg, db)
     titles = [a["title"] for a in eng.check().raised if a["source"] == "canary"]
-    assert titles == ["Canary opened: /new"]
-    assert tr["sms"].sent and tr["sms"].sent[0].body.endswith("Canary opened: /new")
+    from sentinel.canary.describe import computer_name
+
+    want = f"Decoy file opened: new on {computer_name(cfg)}"
+    assert titles == [want]
+    assert tr["sms"].sent and tr["sms"].sent[0].body.endswith(want)
 
 
 def test_canary_alert_has_no_command_line(cfg: Config, db: Database):
@@ -242,7 +245,7 @@ def test_canary_alert_has_no_command_line(cfg: Config, db: Database):
                " VALUES ('/share/passwords.xlsx', 'opened', ?, 'curl', 42, 'curl -u admin:hunter2 http://x', "
                "'/usr/bin/curl', 'bob')", (datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),))
     [a] = eng.check().raised
-    assert a["severity"] == "critical" and "curl (pid 42)" in a["detail"] and "hunter2" not in a["detail"]
+    assert a["severity"] == "critical" and "Program: curl (process 42)" in a["detail"] and "hunter2" not in a["detail"]
 
 
 def test_suppressed_canary_events_do_not_alert(cfg: Config, db: Database):
