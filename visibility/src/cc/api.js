@@ -32,7 +32,7 @@ import { weeklyData, weeklyEmail, weekFrom, sendWeeklyReport, weeklySentAt } fro
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
-import { readBrief, briefText } from './brief.js';
+import { readBrief, briefText, readFirstName, readConfirmedLive } from './brief.js';
 import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
 
 const now = () => Date.now();
@@ -878,11 +878,11 @@ async function bookMeeting(req, env, ctx, me) {
   const b = await readJson(req);
   const lead = await getLeadFor(env, me, int(b.leadId));
   const email = str(b.prospectEmail, 200).toLowerCase();
-  const name = str(b.prospectName, 100);
+  const name = readFirstName(b.prospectName, lead.business);
   const role = str(b.contactRole, 60), note = str(b.note, 4000);
-  if (!name) throw new HttpError(400, 'Enter the prospect’s name.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
   const brief = readBrief(b.brief);
+  readConfirmedLive(b.confirmedLive);
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
   const slot = (await slots(env, { owner: me.role === 'admin' })).find((s) => s.start === start);

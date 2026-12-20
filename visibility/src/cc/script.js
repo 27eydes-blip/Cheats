@@ -24,6 +24,8 @@
 //     Agree, ask one easy question, then offer the smallest next step. Our "test drive" is free.
 //   - At a front desk, do not pitch: ask for directions to the owner, honestly.
 //   - Ask for the meeting with two specific times, then confirm the email before hanging up.
+//   - Read the booking back (day, time, their first name, email) and wait for a spoken yes before
+//     booking (Tristan, Dec 20 2026: a meeting booked with no name and no live yes was a no-show).
 // Never promise rankings or that an AI will recommend them. Always name the company. Honour
 // do-not-call requests at once.
 
@@ -94,8 +96,10 @@ export const CALL_STEPS = [
     t: [
       "Here's the easy next step. One of our team does a free 15-minute video call with you. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
       "I've got [first open time] or [second open time]. Which works better?",
-      "Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)",
-      "And what's your name, and the best number to reach you? (These go in the booking form, with why they agreed and how interested they sounded.)",
+      "Great. And who should our team ask for? What's your first name? (Get a real first name, not \"the owner\". If they won't give one, don't book: log Callback and try again.)",
+      "What's the best email for the video link? ... (Read it back, letter by letter.) And the best number to reach you?",
+      "Let me read it back so we're all set: that's [day] at [time] your time, with you, [first name], and the link goes to [email]. Does that work?",
+      "(Wait for a clear yes. If you hear \"maybe\" or \"I'll try\", offer the other time. Only tick \"They said yes\" and press Submit after a real yes. The booking form also needs why they agreed and how interested they sounded.)",
       "Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.",
     ],
   },

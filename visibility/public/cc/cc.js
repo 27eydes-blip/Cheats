@@ -733,22 +733,26 @@ function bookingForm(lead, done, extra = () => ({})) {
     const monthFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
     const mA = monthFmt.format(new Date(Date.UTC(y0, m0 - 1, 1))), mB = monthFmt.format(new Date(Date.UTC(y1, m1 - 1, 1)));
     const x0 = extra();
-    const name = el('input', { id: 'bk-name', value: x0.contactName || lead.owner || '', autocomplete: 'off', maxlength: '100' });
+    const ownerName = lead.owner && lead.owner.trim().toLowerCase() !== String(lead.business || '').trim().toLowerCase() ? lead.owner : '';
+    const name = el('input', { id: 'bk-name', value: x0.contactName || ownerName, autocomplete: 'off', maxlength: '100' });
     const email = el('input', { id: 'bk-email', type: 'email', value: x0.contactEmail || lead.email || '', autocomplete: 'off', maxlength: '200' });
     const role = el('input', { id: 'bk-role', value: x0.contactRole || lead.contact_role || '', autocomplete: 'off', maxlength: '60' });
     const brief = closingBriefFields(lead);
     const callNote = el('textarea', { id: 'bk-note', rows: '3', maxlength: '4000' });
+    // Tristan, Dec 20 2026: read the booking back and book only after a spoken yes (src/cc/brief.js checks it too).
+    const said = el('input', { id: 'bk-confirmed', type: 'checkbox' });
     callNote.value = x0.note || '';
     const st = el('p', { class: 'form-status', role: 'status' });
     box.submit = async () => {
       if (!chosen) { status(st, 'Pick a day and a time.', false); return false; }
-      for (const [inp, msg] of [[name, 'Enter the prospect’s name.'], [email, 'Enter the prospect’s email.']]) {
+      for (const [inp, msg] of [[name, 'Enter their first name, as they said it on the call.'], [email, 'Enter the prospect’s email.']]) {
         if (!inp.value.trim()) { status(st, msg, false); inp.focus(); return false; }
       }
       const gap = brief.missing();
       if (gap) { status(st, gap[1], false); gap[0].focus(); return false; }
+      if (!said.checked) { status(st, 'Read the day, time, their first name and email back to them, and tick the box once they say yes.', false); said.focus(); return false; }
       try {
-        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: role.value, note: callNote.value, brief: brief.values() });
+        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: role.value, note: callNote.value, brief: brief.values(), confirmedLive: said.checked });
         put(box, el('div', { class: 'ok-box', role: 'status' }, el('h2', { text: 'Meeting booked' }), el('p', { text: r.when }),
           el('p', { text: r.email.sent ? 'The confirmation email with the video link, calendar invite and report link is on its way.' : 'Email is not set up on the server: send this confirmation yourself.' }),
           r.email.sent ? null : el('pre', { class: 'wrap-pre', text: r.confirmationText }),
@@ -763,11 +767,12 @@ function bookingForm(lead, done, extra = () => ({})) {
       dayH, times, theirs,
       el('h3', { class: 'mt-2', text: 'Closing brief' }),
       el('p', { class: 'small muted', text: 'What Sam and Tristan need for the closing meeting. Boxes marked (optional) can be left empty.' }),
-      el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
+      el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Their first name (who will be on the call)' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
         el('div', { class: 'field' }, el('label', { for: 'bk-role', text: 'Their role (optional)' }), role)),
       brief.box,
       el('div', { class: 'field mt-1' }, el('label', { for: 'bk-note', text: 'Notes: how the call went and anything else Sam and Tristan should know (optional)' }), callNote),
       el('p', { class: 'small muted m-0', text: 'Only you, Sam and Tristan see your notes.' }),
+      el('label', { class: 'check mt-1 confirm-live' }, said, el('span', { text: 'I read back the day, time, their first name and email, and they said yes.' })),
       el('p', { class: 'small muted mt-1 m-0', text: 'Press Submit below to book it and send the confirmation.' }), st);
     showDay(firstK, firstBtn);
   }).catch((e) => put(box, errorBox(e)));

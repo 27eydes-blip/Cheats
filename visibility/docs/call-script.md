@@ -9,6 +9,7 @@ The Call tab in the Command Center shows this script beside each lead, filled in
 - **Be specific.** Every call uses a line written for their trade, and invites the owner to ask ChatGPT about their own city. Callers don't run the free check (owners only), so never say you checked or found anything on their website.
 - **Do not pitch the front desk.** Ask them for directions to the owner, politely and honestly, and get a name and a time.
 - **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with our team. Never say a price (it depends on what they want done, covered on the call) and never name the owners. Ask with two specific times, confirm the email, name and phone number before hanging up.
+- **Confirm it out loud before you book.** Get their real first name, read back the day, time, name and email, and book only after a clear yes. A meeting booked without a name or a spoken yes is the one most likely to be a no-show.
 - **Let them talk.** Successful cold calls are about twice as long as failed ones.
 
 Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
@@ -70,9 +71,13 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 
 > I've got [first open time] or [second open time]. Which works better?
 
-> Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)
+> Great. And who should our team ask for? What's your first name? (Get a real first name, not "the owner". If they won't give one, don't book: log Callback and try again.)
 
-> And what's your name, and the best number to reach you? (These go in the booking form, with why they agreed and how interested they sounded.)
+> What's the best email for the video link? ... (Read it back, letter by letter.) And the best number to reach you?
+
+> Let me read it back so we're all set: that's [day] at [time] your time, with you, [first name], and the link goes to [email]. Does that work?
+
+> (Wait for a clear yes. If you hear "maybe" or "I'll try", offer the other time. Only tick "They said yes" and press Submit after a real yes. The booking form also needs why they agreed and how interested they sounded.)
 
 > Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.
 
