@@ -1555,13 +1555,17 @@ async function viewPayouts(view) {
           el('button', { class: 'btn small', type: 'button', text: 'Start billing', 'aria-label': `Start monthly billing: ${deal.business}`, onclick: () => startBillingDialog(deal, async (msg) => { await viewPayouts(view); status($('#payouts-status') || st, msg); }) }));
         else billing = el('span', { class: 'muted', text: 'The client pays only the setup fee now. Monthly billing waits until you press Start billing. ' });
       }
+      // the client agreement is accepted at checkout (a required "I agree" box), so no separate signature is needed
+      const agreement = pay.terms_accepted_at
+        ? el('span', { class: 'pill ok', text: `Agreement accepted ${fmtTime(pay.terms_accepted_at)}${pay.agreement_version ? ` (version ${pay.agreement_version})` : ''}${pay.client_legal_name ? ` by ${pay.client_legal_name}` : ''}` })
+        : pay.agreement_version ? el('span', { class: 'muted', text: 'The client agrees to the Client Service Agreement at checkout. ' }) : null;
       return el('p', { class: 'small m-0 mt-1' }, el('b', { text: 'Stripe: ' }),
         received || (pay.billing === 'on_start' ? 'Waiting for the client to pay the setup fee. ' : 'Waiting for the client to pay. '),
-        el('a', { href: pay.url, target: '_blank', rel: 'noopener noreferrer', text: 'Payment link' }), ' ', copy, billing ? ' ' : null, billing);
+        el('a', { href: pay.url, target: '_blank', rel: 'noopener noreferrer', text: 'Payment link' }), ' ', copy, billing ? ' ' : null, billing, agreement ? ' ' : null, agreement);
     }
     if (deal.setup_cents == null) return null;
     if (!d.stripe) return el('p', { class: 'small muted m-0 mt-1', text: 'Stripe is not set up yet, so mark client payments by hand below.' });
-    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: askFirst({ title: 'Make a Stripe payment link?', text: `${deal.business}: ${money(deal.setup_cents)} setup now, then ${money(deal.monthly_cents)} a month once you press Start billing. Nothing is charged until the client pays.`, yes: 'Make the link' }, async (btn) => {
+    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: askFirst({ title: 'Make a Stripe payment link?', text: `${deal.business}: ${money(deal.setup_cents)} setup now, then ${money(deal.monthly_cents)} a month once you press Start billing. Nothing is charged until the client pays. The client must tick that they agree to the Client Service Agreement before paying.`, yes: 'Make the link' }, async (btn) => {
       btn.disabled = true;
       try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); btn.disabled = false; }
     }) }), el('span', { class: 'small muted', text: ' The client pays the setup fee now. The monthly price starts only when you press Start billing (when the work is delivered). Each payment marks the caller\u2019s matching commission owed on its own.' }));

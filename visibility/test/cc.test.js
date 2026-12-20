@@ -788,6 +788,12 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   assert.equal(calls[2].body.get('subscription_data[trial_period_days]'), '730', 'monthly billing waits for Start billing');
   assert.equal(calls[2].auth, 'Bearer rk_test_x');
   assert.match(calls[2].key, /^deal-\d+-\d+-link-[0-9a-f]{12}$/, 'idempotency key carries a hash of the request');
+  // the client agreement: a required "I agree" box at checkout linking the agreement page, plus the legal name
+  assert.equal(calls[2].body.get('consent_collection[terms_of_service]'), 'required', 'client must agree before paying');
+  assert.match(calls[2].body.get('custom_text[terms_of_service_acceptance][message]'), /\[Client Service Agreement\]\(https?:\/\/[^)]+\/agreement\/\)/);
+  assert.equal(calls[2].body.get('custom_fields[0][key]'), 'business_legal_name');
+  assert.equal(calls[2].body.get('billing_address_collection'), 'required');
+  assert.ok(calls[2].body.get('metadata[agreement_version]'));
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).body.url, link.body.url, 'one link per deal');
   assert.equal(calls.length, 3);
   assert.equal((await api('sam', 'GET', '/payouts')).body.deals[0].payment.url, link.body.url);
@@ -810,7 +816,11 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   const first = await hook('invoice.paid', { id: 'in_1', amount_paid: 300000, billing_reason: 'subscription_create', parent: { subscription_details: { subscription: 'sub_1', metadata: { deal_id: String(deal.dealId) } } } });
   assert.equal(first.status, 200);
   assert.deepEqual(await owed(), [0], 'checkout invoice = setup fee only');
-  await hook('checkout.session.completed', { subscription: 'sub_1', metadata: { deal_id: String(deal.dealId) }, customer_details: { email: 'dana@acme.example' } });
+  await hook('checkout.session.completed', { subscription: 'sub_1', created: 1766188800, consent: { terms_of_service: 'accepted' }, custom_fields: [{ key: 'business_legal_name', text: { value: ' Acme Plumbing LLC\n' } }], metadata: { deal_id: String(deal.dealId), agreement_version: '2026-12-20' }, customer_details: { email: 'dana@acme.example' } });
+  const agreed = (await api('sam', 'GET', '/payouts')).body.deals[0].payment;
+  assert.equal(agreed.terms_accepted_at, 1766188800000, 'acceptance time recorded');
+  assert.equal(agreed.client_legal_name, 'Acme Plumbing LLC');
+  assert.ok(agreed.agreement_version);
   // Start billing: owners only, ends the hold now, once
   assert.equal((await api('alex', 'POST', `/deals/${deal.dealId}/start-billing`, {}, fakeStripe)).status, 403, 'owners only');
   calls.length = 0;

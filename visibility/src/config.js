@@ -118,6 +118,10 @@ export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3, minP
 // holdDays: the monthly subscription waits this long (Stripe's maximum trial, 2 years) unless an owner
 // presses "Start billing" on Payouts first. Billing is meant to start by that button, never on its own.
 export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 };
+// Client agreement (Tristan, Dec 20 2026): every Stripe payment link makes the client tick "I agree" to the
+// Client Service Agreement before paying (no DocuSign). The page lives at public/agreement/index.html.
+// Change version whenever the agreement text changes, so each deal records which version the client accepted.
+export const AGREEMENT = { path: '/agreement/', version: '2026-12-20' };
 
 // Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
 // stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)

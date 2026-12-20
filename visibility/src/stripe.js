@@ -11,12 +11,14 @@
 // - invoice.paid: for links made with "Start billing" (deal_payments.billing = 'on_start') the checkout
 //   invoice is the setup fee (commission month 0) and each later paid invoice is the next month (1, 2, 3).
 //   Older links (billing = 'auto') charged setup + month 1 together: first invoice = months 0 and 1. Only unpaid-by-client commission rows change.
+// - Agreement: every link requires the client to tick "I agree" to the Client Service Agreement (AGREEMENT in config);
+//   checkout.session.completed records terms_accepted_at, the version and the business legal name they typed.
 // - customer.subscription.deleted: the monthly plan ended; deal_payments.canceled_at is set (Money tab).
 // - Refunds and failed payments are only logged: undo a client payment by hand on Payouts.
 // Secrets: STRIPE_SECRET_KEY (a restricted key is enough, see README) and STRIPE_WEBHOOK_SECRET.
 
 import { HttpError, json } from './http.js';
-import { STRIPE } from './config.js';
+import { AGREEMENT, STRIPE } from './config.js';
 import { alertLater, clean, money } from './discord.js';
 
 export const stripeConfigured = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
@@ -31,7 +33,8 @@ export async function ensureStripeSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, type TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
   // migration 0010: how a link bills (auto = old links, setup + month 1 at checkout; on_start = monthly waits for "Start billing")
   // migration 0011: canceled_at = Stripe ended the subscription (customer.subscription.deleted), so it no longer counts as monthly revenue
-  for (const col of ["billing TEXT NOT NULL DEFAULT 'auto'", 'billing_started_at INTEGER', 'billing_started_by INTEGER', 'canceled_at INTEGER']) {
+  // migration 0025: the client ticked "I agree" to the Client Service Agreement at checkout (when, which version, legal name typed)
+  for (const col of ["billing TEXT NOT NULL DEFAULT 'auto'", 'billing_started_at INTEGER', 'billing_started_by INTEGER', 'canceled_at INTEGER', 'agreement_version TEXT', 'terms_accepted_at INTEGER', 'client_legal_name TEXT']) {
     try { await env.DB.prepare(`ALTER TABLE deal_payments ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
   ready = true;
@@ -78,17 +81,28 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
     const setup = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.setup_cents, product_data: { name: `Setup fee: ${deal.business}`.slice(0, 200) }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-setup` });
     items.push({ price: setup.id, quantity: 1 });
   }
+  const agreementUrl = `${siteUrl}${AGREEMENT.path}`;
   const link = await stripeApi(env, 'payment_links', {
     line_items: Object.fromEntries(items.map((x, i) => [i, x])),
-    metadata: { deal_id: deal.id },
+    metadata: { deal_id: deal.id, agreement_version: AGREEMENT.version },
+    // the client must tick "I agree" to the Client Service Agreement before paying (it replaces a signature)
+    consent_collection: { terms_of_service: 'required' },
+    custom_text: { terms_of_service_acceptance: { message: `I have read and agree to the Gleyde Marketing [Client Service Agreement](${agreementUrl}) (version ${AGREEMENT.version}), including the setup fee today and the monthly fee once setup is delivered.` } },
+    custom_fields: { 0: { key: 'business_legal_name', label: { type: 'custom', custom: 'Business legal name' }, type: 'text' } },
+    billing_address_collection: 'required',
+    phone_number_collection: { enabled: true },
     // the monthly price waits (a trial) until an owner presses "Start billing"; only the setup fee is charged now
     subscription_data: { metadata: { deal_id: deal.id }, trial_period_days: STRIPE.holdDays },
     restrictions: { completed_sessions: { limit: 1 } },
     // Managed Payments (Stripe's 3.5% add-on) can be on by default for the account; it needs product tax codes, so turn it off here.
     managed_payments: { enabled: false },
     after_completion: { type: 'redirect', redirect: { url: `${siteUrl}${STRIPE.thanksPath}` } },
-  }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-link` });
-  await env.DB.prepare("INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at, billing) VALUES (?, ?, ?, ?, ?, 'on_start')").bind(deal.id, link.id, link.url, userId || null, now()).run();
+  }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-link` }).catch((err) => {
+    // Stripe refuses consent collection until the account has a terms of service URL (Settings > Public details)
+    if (/terms of service/i.test(err.message)) throw new HttpError(502, `${err.message} Fix: in Stripe, go to Settings > Business > Public details and set the Terms of service URL to ${agreementUrl}, then make the link again.`);
+    throw err;
+  });
+  await env.DB.prepare("INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at, billing, agreement_version) VALUES (?, ?, ?, ?, ?, 'on_start', ?)").bind(deal.id, link.id, link.url, userId || null, now(), AGREEMENT.version).run();
   return env.DB.prepare('SELECT * FROM deal_payments WHERE deal_id = ?').bind(deal.id).first();
 }
 
@@ -159,8 +173,11 @@ export async function handleStripeWebhook(req, env, ctx) {
     const dealId = dealIdFrom(o);
     if (dealId) {
       const sub = typeof o.subscription === 'string' ? o.subscription : o.subscription?.id || null;
-      await env.DB.prepare('UPDATE deal_payments SET subscription_id = COALESCE(?, subscription_id), customer_email = COALESCE(?, customer_email) WHERE deal_id = ?')
-        .bind(sub, o.customer_details?.email || null, dealId).run();
+      // the agreement: Stripe only completes checkout after the box is ticked; record when, and the legal name typed
+      const accepted = o.consent?.terms_of_service === 'accepted' ? Number(o.created) * 1000 || now() : null;
+      const legal = String((o.custom_fields || []).find((f) => f.key === 'business_legal_name')?.text?.value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) || null;
+      await env.DB.prepare('UPDATE deal_payments SET subscription_id = COALESCE(?, subscription_id), customer_email = COALESCE(?, customer_email), terms_accepted_at = COALESCE(terms_accepted_at, ?), client_legal_name = COALESCE(client_legal_name, ?), agreement_version = COALESCE(agreement_version, ?) WHERE deal_id = ?')
+        .bind(sub, o.customer_details?.email || null, accepted, legal, accepted ? (o.metadata?.agreement_version || null) : null, dealId).run();
       await logEvent(env, 'stripe_signed_up', await business(dealId), o.customer_details?.email || null);
     }
   } else if (event.type === 'invoice.paid') {

@@ -482,7 +482,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
       LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN deal_terms t ON t.deal_id = d.id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
     const rows = (await env.DB.prepare('SELECT x.*, u.name AS user_name FROM commissions x LEFT JOIN users u ON u.id = x.user_id ORDER BY x.deal_id DESC, x.month').all()).results;
     await ensureStripeSchema(env);
-    const pays = (await env.DB.prepare('SELECT p.deal_id, p.url, p.subscription_id, p.customer_email, p.billing, p.billing_started_at, (SELECT COUNT(*) FROM stripe_invoices i WHERE i.deal_id = p.deal_id) AS paid_invoices FROM deal_payments p').all()).results;
+    const pays = (await env.DB.prepare('SELECT p.deal_id, p.url, p.subscription_id, p.customer_email, p.billing, p.billing_started_at, p.agreement_version, p.terms_accepted_at, p.client_legal_name, (SELECT COUNT(*) FROM stripe_invoices i WHERE i.deal_id = p.deal_id) AS paid_invoices FROM deal_payments p').all()).results;
     for (const d of deals) d.payment = pays.find((x) => x.deal_id === d.id) || null;
     return json({ ok: true, stripe: stripeConfigured(env), defaults: DEFAULT_RATES, deals: deals.map((d) => ({ ...d, commissions: rows.filter((x) => x.deal_id === d.id).map((x) => ({ ...x, label: commissionLabel(x.month) })) })) });
   }

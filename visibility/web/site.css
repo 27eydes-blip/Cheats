@@ -1291,3 +1291,6 @@ select option { color: var(--ink); background: #fff; }
   .sc.on .sc-shot:hover img, .sc.on .sc-shot:focus-visible img { transform: none; }
   .sc-zoom[open], .sc-zoom.closing, .sc-path.swap { animation: none; }
 }
+/* the client agreement page: plain bordered tables that scroll sideways on narrow phones */
+.agreement table { width: 100%; border-collapse: collapse; margin: 1rem 0; display: block; overflow-x: auto; }
+.agreement th, .agreement td { border: 1px solid rgba(127, 127, 127, .35); padding: .5rem .7rem; text-align: left; }
