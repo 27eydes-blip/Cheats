@@ -790,6 +790,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import audit_anchor
 
     sched.after_tick.append(lambda: audit_anchor.maybe_send(cfg, db))  # weekly audit head email; off by default
+    from sentinel import fieldsoak
+
+    sched.after_tick.append(lambda: fieldsoak.maybe_sample(cfg, db))  # only while `sentinel soak start` is active
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -989,6 +992,65 @@ def cmd_response_status(cfg: Config, args: argparse.Namespace) -> int:
             print(f"    {a['detail']}" if a["dry_run"] else f"    {'done' if a['done'] else 'FAILED'}: {a['detail']}")
         for n in json.loads(row["notes"] or "[]"):
             print(f"    note: {n}")
+    return EXIT_OK
+
+
+EXIT_SOAK_NO_SCHEDULER = 5  # soak started, but nothing is sampling: tools/field-soak.* install the scheduler
+
+
+def cmd_soak(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import fieldsoak as FS
+
+    db = _open(cfg)
+    try:
+        if args.action == "start":
+            st = FS.start(cfg, db, args.label, days=args.days, interval=args.interval)
+            print(f"Soak started on {st['host']} ({st['os']}), sampling every {st['interval']}s while the scheduler "
+                  f"service runs. Run it for {st['days']}+ days; see docs/sentinel/FIELD-SOAK.md.")
+            if not FS.scheduler_running(db):
+                print("WARNING: the scheduler service is not running, so no samples will be taken. "
+                      "Install it: sentinel service install --scheduler", file=sys.stderr)
+                return EXIT_SOAK_NO_SCHEDULER
+        elif args.action == "stop":
+            st = FS.stop(cfg, db)
+            print(f"Soak stopped at {st['stopped_at']}. Make the report: sentinel soak report")
+        elif args.action == "sample":
+            rec = FS.take_sample(cfg, db)
+            print(json.dumps(rec, indent=1) if args.json else f"sample taken at {FS._iso(rec['epoch'])}")
+        elif args.action == "label":
+            rec = FS.label(cfg, db, args.alert_id, args.verdict, args.note or "")
+            print(f"alert #{rec['alert']} ({rec['title']}) labelled {rec['verdict']}")
+        elif args.action == "note":
+            FS.note(cfg, " ".join(args.text))
+            print("noted")
+        elif args.action == "crash-test":
+            if not args.yes:
+                print(f"This KILLS the running {args.service} process to check that the service manager restarts "
+                      "it. Only do this on a soak machine. Re-run with --yes to go ahead.")
+                return EXIT_ERROR
+            rec = FS.crash_test(cfg, db, args.service, wait=args.wait)
+            if rec["recovered_seconds"] is None:
+                print(f"FAIL: {args.service} (pid {rec['old_pid']}) did not come back within {args.wait:.0f}s. "
+                      "Check the service install (sentinel doctor).")
+                return EXIT_ERROR
+            print(f"OK: {args.service} came back as pid {rec['new_pid']} after {rec['recovered_seconds']}s")
+        elif args.action == "status":
+            st = FS.state(cfg)
+            if not st:
+                print("no soak has been started here (sentinel soak start)")
+                return EXIT_OK
+            r = FS.analyze(cfg, db)
+            print(f"{'RUNNING' if st.get('active') else 'STOPPED'} since {st['started_at']}: {r['days']} days, "
+                  f"{r['samples']} samples, verdict so far {r['verdict']}")
+            for c in r["checks"]:
+                print(f"  {c['result']:8} {c['name']}: {c['value']} (want {c['want']})")
+        else:  # report
+            md, js, r = FS.write_report(cfg, db, Path(args.out) if args.out else None)
+            print(f"{r['verdict']}: {md}\n          {js}")
+            return EXIT_OK if r["verdict"] != "FAIL" else EXIT_ERROR
+    except FS.SoakError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_ERROR
     return EXIT_OK
 
 
@@ -1798,6 +1860,31 @@ def build_parser() -> argparse.ArgumentParser:
     sd = scs.add_parser("daemon", help="run due schedules forever (what the scheduler service runs)")
     sd.add_argument("--verbose", action="store_true")
     sd.set_defaults(func=cmd_schedule_daemon)
+
+    sk = sub.add_parser("soak", help="field soak on a real office PC: start, label alerts, crash-test, report")
+    sks = sk.add_subparsers(dest="action", required=True)
+    s1 = sks.add_parser("start", help="start recording samples (needs the scheduler service)")
+    s1.add_argument("--label", default="", help="a name for this machine in the report, e.g. 'front desk PC'")
+    s1.add_argument("--days", type=int, default=14)
+    s1.add_argument("--interval", type=int, default=300, help="seconds between samples (60-3600)")
+    sks.add_parser("stop", help="stop recording")
+    s3 = sks.add_parser("sample", help="take one sample now")
+    s3.add_argument("--json", action="store_true")
+    s4 = sks.add_parser("label", help="mark an alert as a real problem or a false alarm")
+    s4.add_argument("alert_id", type=int)
+    s4.add_argument("verdict", choices=["real", "false"])
+    s4.add_argument("--note", default="")
+    s5 = sks.add_parser("note", help="write a note into the soak log (e.g. 'Windows update installed')")
+    s5.add_argument("text", nargs="+")
+    s6 = sks.add_parser("crash-test", help="kill a service on purpose and time how fast it comes back")
+    s6.add_argument("--service", default="canary-watcher", choices=["canary-watcher", "file-watcher", "scheduler"])
+    s6.add_argument("--wait", type=float, default=240)
+    s6.add_argument("--yes", action="store_true")
+    sks.add_parser("status", help="progress and checks so far")
+    s8 = sks.add_parser("report", help="write the results report (markdown + JSON)")
+    s8.add_argument("--out", default="", help="folder (default: <data_dir>/soak)")
+    for p_ in sks.choices.values():
+        p_.set_defaults(func=cmd_soak)
 
     rsp = sub.add_parser("response", help="automatic response to decoy trips: status, undo network isolation")
     rss = rsp.add_subparsers(dest="action", required=True)

@@ -74,19 +74,15 @@ should ever be committed to it.
 `sentinel update check` and `update apply` trust only the public keys listed in
 `sentinel/data/update_keys.txt`.
 
-1. **Generate the key pair offline**, on a machine that never runs CI, for example:
+1. **Generate the key pair offline**, on a machine that never runs CI:
 
-   ```python
-   from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-   from cryptography.hazmat.primitives import serialization
-   import base64
-   k = Ed25519PrivateKey.generate()
-   open("update-signing.key", "wb").write(k.private_bytes(
-       serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-       serialization.BestAvailableEncryption(b"<a long passphrase>")))
-   print(base64.b64encode(k.public_key().public_bytes(
-       serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode())
    ```
+   python tools/release_sign.py generate-key --out /media/usb/update-signing.key
+   ```
+
+   It asks for a passphrase twice (at least 12 characters; never on the command line), writes an encrypted PKCS8
+   PEM with mode 600, refuses to overwrite an existing key, and prints the public key line for step 3.
+   Try the whole flow first with a throwaway key: `python tools/release_sign.py rehearse`.
 
 2. **Store the private key safely.** Keep `update-signing.key` and its passphrase offline: for example on an
    encrypted USB stick in a safe, plus a second copy elsewhere. Do not put it in the repository or in CI
@@ -95,14 +91,23 @@ should ever be committed to it.
    `sentinel/data/update_keys.txt` and release a build that contains it. Only builds carrying the key can
    verify manifests.
 4. **For each release:**
-   1. Upload the bundle.
-   2. Write the manifest: `schema` 1, `product`, `version`, `released`, an `expires` date about 60 to 90
-      days ahead, and for each platform the `url`, `sha256` and `size` from the `.sha256` file.
-   3. Sign the manifest's exact bytes with the private key.
-   4. Publish the manifest as `manifest.json` and the base64 signature as `manifest.json.sig`, next to each
-      other.
+   1. Download the archives **and their `.sha256` files** from the same CI run.
+   2. On the offline machine:
+
+      ```
+      python tools/release_sign.py sign --key /media/usb/update-signing.key --version 0.2.0 \
+          --base-url https://downloads.example.com/sentinel/0.2.0/ --out release/ dist/*.tar.gz dist/*.zip
+      ```
+
+      It checks each archive against its CI `.sha256` (a swapped or corrupted download is refused), refuses a key
+      whose public half is not in `update_keys.txt`, writes `manifest.json` + `manifest.json.sig` (expiry 75 days
+      by default) and `SHA256SUMS` + `SHA256SUMS.sig`, and verifies its own output with the product's code first.
+   3. Check it: `python tools/verify_release.py release/ dist/`.
+   4. Upload the archives, then `manifest.json` and `manifest.json.sig` next to each other.
    5. Re-sign before the `expires` date, even with no new release. An expired manifest is rejected, which
       stops an attacker from replaying an old one for ever.
+
+   (`tools/sign_manifest.py` is the older, smaller version of step 2 and still works.)
 5. **Rotation:**
    1. Add the new public key alongside the old one.
    2. Ship that build.
@@ -111,6 +116,30 @@ should ever be committed to it.
 
    If the private key leaks, remove its public key in an emergency release. Builds still in the field
    continue to trust it until they are updated: that is the limit of key pinning.
+
+## Switching signing on (the order matters)
+
+Everything is wired in and **off**: with no secrets the CI build signs nothing and says so in its "Signing
+status" step. `python tools/release_readiness.py --github` lists what is still missing.
+
+1. Buy the Windows certificate and get the Apple Developer ID (above). Add the GitHub secrets
+   `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PFX_PASSWORD`, `MACOS_SIGNING_P12_BASE64`,
+   `MACOS_SIGNING_P12_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`,
+   `MACOS_NOTARY_PASSWORD`.
+2. Run the workflow by hand (Actions > gleyde-sentinel > Run workflow). Check the build job logs: `signtool verify`
+   on Windows; `codesign --verify`, the printed entitlements and the notarization status `Accepted` on macOS (the step fails on anything else and prints Apple's log).
+3. Only then set the repository **variable** `GLEYDE_REQUIRE_SIGNING` to `true`. From then on a Windows or macOS
+   build without its signing secrets **fails** instead of quietly producing an unsigned bundle.
+4. Make the release key (above), add its public line to `update_keys.txt`, ship that build, and from the next
+   release on sign manifests with `tools/release_sign.py`.
+
+The macOS main executable is signed with `packaging/macos/entitlements.plist` (hardened-runtime exceptions the
+PyInstaller bootloader needs: unsigned executable memory, library validation off). If notarization or the first
+launch fails, that file is the first place to look.
+
+**Alternative for Windows, untested:** Azure Trusted Signing (Microsoft's hosted signing service) avoids holding a
+PFX at all. It would replace the "Sign (Windows, Authenticode)" step with Microsoft's signing action and an Azure
+login; nothing for it is built here.
 
 ## What the client sees
 

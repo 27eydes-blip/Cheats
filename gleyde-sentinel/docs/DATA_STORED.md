@@ -24,6 +24,7 @@ three exceptions:
 | `alerts/outbox.jsonl` | Only in dry-run mode: alerts that *would* have been sent | Alert text | Until deleted |
 | `backups/` | Encrypted backups from `sentinel backup create` (scrypt + Fernet; no keys inside) | Encrypted | Until deleted by an operator |
 | `pre-restore-*/` | The files a `sentinel backup restore` replaced | Same as above | Until deleted by an operator |
+| `soak/` | Only during a field soak (`sentinel soak start`): samples every few minutes (boot time, Sentinel's CPU/memory/handles, system CPU/memory/free disk, data-folder size, counts), crash tests, alert labels and notes, reports. No file contents | Alert titles, decoy names | Until deleted (`sentinel soak stop`, then remove the folder) |
 | `fleet.db` | Fleet server only: check-ins from client machines (counts, statuses, versions) | Machine names | Until deleted |
 | `*.lock` | Lock files | No | Transient |
 

@@ -473,6 +473,9 @@ jobs:
       HAVE_WIN_SIGNING: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 != '' && secrets.WINDOWS_SIGNING_PFX_PASSWORD != '' }}
       HAVE_MAC_SIGNING: ${{ secrets.MACOS_SIGNING_P12_BASE64 != '' && secrets.MACOS_SIGNING_P12_PASSWORD != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
       HAVE_MAC_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_TEAM_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' }}
+      # Off until the repository variable GLEYDE_REQUIRE_SIGNING is set to "true" (after the certificates exist):
+      # then a Windows or macOS build without its signing secrets FAILS instead of shipping unsigned.
+      REQUIRE_SIGNING: ${{ vars.GLEYDE_REQUIRE_SIGNING == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -498,6 +501,17 @@ jobs:
                    [ "$HAVE_MAC_NOTARY" = true ] && echo "notarisation: ON" || echo "notarisation: skipped (no MACOS_NOTARY_* secrets)";;
             *) echo "Linux bundles are not code-signed; the SHA-256 file (and the signed update manifest) cover them.";;
           esac
+          echo "require signing: $REQUIRE_SIGNING (repository variable GLEYDE_REQUIRE_SIGNING)"
+
+      - name: Require signing (only when GLEYDE_REQUIRE_SIGNING is true)
+        if: env.REQUIRE_SIGNING == 'true' && runner.os != 'Linux'
+        shell: bash
+        run: |
+          missing=""
+          [ "$RUNNER_OS" = Windows ] && [ "$HAVE_WIN_SIGNING" != true ] && missing="WINDOWS_SIGNING_PFX_BASE64/PASSWORD"
+          [ "$RUNNER_OS" = macOS ] && [ "$HAVE_MAC_SIGNING" != true ] && missing="MACOS_SIGNING_P12_BASE64/PASSWORD/IDENTITY"
+          [ "$RUNNER_OS" = macOS ] && [ "$HAVE_MAC_NOTARY" != true ] && missing="$missing MACOS_NOTARY_APPLE_ID/TEAM_ID/PASSWORD"
+          if [ -n "$missing" ]; then echo "::error::signing is required but these secrets are missing: $missing"; exit 1; fi
 
       - name: Sign (Windows, Authenticode)
         if: runner.os == 'Windows' && env.HAVE_WIN_SIGNING == 'true'
@@ -539,8 +553,11 @@ jobs:
           # libraries first, the main executable last
           find dist/gleyde-sentinel -type f \( -name '*.dylib' -o -name '*.so' \) -print0 |
             xargs -0 -n 20 codesign --force --timestamp --options runtime --keychain "$KC" --sign "$IDENTITY"
-          codesign --force --timestamp --options runtime --keychain "$KC" --sign "$IDENTITY" dist/gleyde-sentinel/sentinel
+          # PyInstaller's bootloader needs these under the hardened runtime (packaging/macos/entitlements.plist)
+          codesign --force --timestamp --options runtime --entitlements packaging/macos/entitlements.plist \
+            --keychain "$KC" --sign "$IDENTITY" dist/gleyde-sentinel/sentinel
           codesign --verify --strict --verbose=2 dist/gleyde-sentinel/sentinel
+          codesign -d --entitlements - dist/gleyde-sentinel/sentinel
 
       - name: Notarise (macOS)
         if: runner.os == 'macOS' && env.HAVE_MAC_SIGNING == 'true' && env.HAVE_MAC_NOTARY == 'true'
@@ -553,7 +570,15 @@ jobs:
           set -euo pipefail
           ditto -c -k --keepParent dist/gleyde-sentinel "$RUNNER_TEMP/notarise.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarise.zip" --apple-id "$APPLE_ID" --team-id "$TEAM_ID" \
-            --password "$NOTARY_PASSWORD" --wait --timeout 30m
+            --password "$NOTARY_PASSWORD" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notary.json"
+          cat "$RUNNER_TEMP/notary.json"
+          # --wait can return 0 for a rejected submission: fail unless Apple said Accepted, and show Apple's log
+          STATUS=$(python -c "import json,sys;print(json.load(open(sys.argv[1])).get('status',''))" "$RUNNER_TEMP/notary.json")
+          if [ "$STATUS" != "Accepted" ]; then
+            ID=$(python -c "import json,sys;print(json.load(open(sys.argv[1])).get('id',''))" "$RUNNER_TEMP/notary.json")
+            [ -n "$ID" ] && xcrun notarytool log "$ID" --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$NOTARY_PASSWORD" || true
+            echo "::error::notarization status: ${STATUS:-unknown}"; exit 1
+          fi
 
       - name: Archive and checksum
         run: python packaging/build.py --archive-only
