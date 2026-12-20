@@ -20,8 +20,9 @@ import { reportPdf } from './pdf.js';
 import SAMPLE_RESULT from './sample-result.js';
 import { handleCc } from './cc/api.js';
 import { handleSync, topUp } from './cc/autofill.js';
-import { newYearRateOn } from './config.js';
+import { newYearRateOn, REMINDERS } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
+import { handleManage, sendDueReminders } from './reminders.js';
 import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
 import { handleClientPortal } from './cc/client-portal.js';
 
@@ -82,6 +83,9 @@ export async function route(req, env, ctx, deps) {
   if (crep && (req.method === 'GET' || req.method === 'HEAD')) return handleClientReport(req, env, crep[1], Boolean(crep[2]));
   const unsub = /^\/u\/([A-Za-z0-9_-]{16,64})$/.exec(p);
   if (unsub && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'POST')) return handleUnsubscribe(req, env, unsub[1]);
+  // the prospect's own page to move or cancel a booked call (link in the confirmation and reminder emails)
+  const mng = /^\/m\/([A-Za-z0-9_-]{20,64})$/.exec(p);
+  if (mng && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'POST')) return handleManage(req, env, ctx, mng[1]);
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
@@ -228,7 +232,7 @@ const worker = {
       }
     }
     if (p.startsWith('/api/cc/')) res = withBuild(res, env);
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p === '/tax' || p === '/tax/' || p.startsWith('/portal');
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/m/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p === '/tax' || p === '/tax/' || p.startsWith('/portal');
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
@@ -236,7 +240,14 @@ const worker = {
   // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool.
   // Nothing else runs on a timer: reports (weekly numbers, client website checks, client reports) are
   // made by an owner in /team when needed (Tristan, Dec 19 2026).
+  // The 10-minute cron sends booked prospects their meeting reminders (src/reminders.js): reminders for a
+  // call they booked, not reports. Only the daily cron tops up callers.
   async scheduled(event, env, ctx) {
+    if (event?.cron === REMINDERS.cron) {
+      ctx.waitUntil(sendDueReminders(env).then((r) => { if (r.sent || r.failed?.length) console.log(JSON.stringify({ at: 'cron/reminders', ...r })); })
+        .catch((e) => console.error(JSON.stringify({ at: 'cron/reminders', error: String(e && e.stack || e).slice(0, 600) }))));
+      return;
+    }
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },

@@ -118,9 +118,10 @@ test('sending by hand goes to the owners only, can be sent again, and a failed s
   for (const to of sent[1].to) assert.ok(!/alex|bo@/.test(to));
 });
 
-test('no report runs on a timer: one daily cron in wrangler.jsonc, and it sends no email', async () => {
+test('no report runs on a timer: the daily cron and the meeting-reminder cron send no report', async () => {
   const w = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
-  assert.match(w, /"crons": \["0 13 \* \* \*"\]/);
+  // the 10-minute cron only sends booked prospects their meeting reminders (src/reminders.js, Dec 20 2026)
+  assert.match(w, /"crons": \["0 13 \* \* \*", "\*\/10 \* \* \* \*"\]/);
   assert.equal(WEEKLY_REPORT.cron, undefined);
   const { env } = await setup();
   const orig = globalThis.fetch;
@@ -129,6 +130,7 @@ test('no report runs on a timer: one daily cron in wrangler.jsonc, and it sends 
   try {
     const waits = [];
     await worker.scheduled({ cron: '5 13 * * 1', scheduledTime: zonedToUtc(2026, 12, 14, 8 * 60 + 5, TZ) }, env, { waitUntil: (p) => waits.push(p) });
+    await worker.scheduled({ cron: '*/10 * * * *', scheduledTime: zonedToUtc(2026, 12, 14, 8 * 60 + 10, TZ) }, env, { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
     assert.ok(!calls.includes('https://api.resend.com/emails'));
   } finally { globalThis.fetch = orig; }
