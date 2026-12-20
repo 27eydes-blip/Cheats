@@ -66,13 +66,27 @@ def new_code() -> str:
     return "GS-" + "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
 
 
+SMS_MAX = 160  # one SMS segment (GSM-7); longer texts are split and billed as several
+
+
+def sms_text(host: str, code: str) -> str:
+    """The test text, always one segment: a long computer name (e.g. "DESKTOP-4KQ7V2B.office.example.lan") is cut
+    to its first part, then shortened further if it still does not fit. The code is never cut."""
+    tail = f": nothing is wrong. Confirm it arrived: sentinel alerts confirm {code}"
+    head = "Gleyde Sentinel test from "
+    name = (host.split(".")[0] or host).encode("ascii", "replace").decode()  # non-ASCII would force UCS-2 (70 chars)
+    room = SMS_MAX - len(head) - len(tail)
+    if len(name) > room:
+        name = name[: max(room - 1, 1)] + "~"
+    return head + name + tail
+
+
 def _messages(cfg: Config, channel: str, code: str) -> Message:
     host = socket.gethostname() or "this computer"
     when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     to = alert_recipients(cfg, channel)
     if channel == "sms":
-        return Message("sms", "", f"Gleyde Sentinel test from {host}: nothing is wrong. Confirm it arrived: "
-                       f"sentinel alerts confirm {code}", to)
+        return Message("sms", "", sms_text(host, code), to)
     body = "\n".join([
         f"This is a test message from Gleyde Sentinel on {host}, sent {when}.",
         "Nothing is wrong. It checks that real alerts can reach you.",

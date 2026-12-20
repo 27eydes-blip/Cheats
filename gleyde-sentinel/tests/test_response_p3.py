@@ -205,8 +205,8 @@ def test_cooldown_holds_back_a_second_action(cfg: Config, db, tmp_path):
     w = World(cfg, db, tmp_path, level=3)
     w.mass_change()
     assert w.engine.watch(w.trip())["status"] == "acted"
-    w.now += 60
-    row = w.engine.watch(w.trip(pid=9999))
+    w.now += 20  # well inside the 60 s window: exactly 60 s sat on the edge, and NTFS rounding (Windows has no
+    row = w.engine.watch(w.trip(pid=9999))  # ctime fallback) put the files a hair outside it on a CI runner
     assert row["status"] == "cooldown" and w.killed == [(4321, "locker.exe")]
     assert "Automatic response held back" in w.alerts[-1][0]
     w.now += cfg.response.cooldown_minutes * 60

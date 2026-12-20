@@ -85,6 +85,15 @@ def visible_text(path: Path) -> str:
         return re.sub(r"<[^>]+>", " ", zf.read(part).decode())
 
 
+def test_fake_passwords_never_look_like_links():
+    from sentinel.canary.profiles import Fake
+
+    f = Fake("many")  # found on a CI runner: a random 12-character password contained "http" (~1 in 100,000)
+    for _ in range(400_000):
+        pw = f.password().lower()
+        assert "http" not in pw and "www" not in pw
+
+
 def test_contents_are_fake_by_construction(tmp_path):
     for ot, paths in all_decoys(tmp_path).items():
         for p in paths:

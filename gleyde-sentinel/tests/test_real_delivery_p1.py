@@ -149,6 +149,15 @@ def test_smtp_partly_refused_recipients_fail_the_test(cfg, db):
     assert checks(cfg, db)["alerts.realsend.email"].status == doctor.WARN
 
 
+def test_sms_test_text_is_always_one_segment():
+    code = TS.new_code()
+    for host in ("pc", "DESKTOP-4KQ7V2B.office.example.lan", "Mac-1734567890123.local", "x" * 200,
+                 "Büro-Rezeption-PC", ""):
+        t = TS.sms_text(host or "this computer", code)
+        assert len(t) <= TS.SMS_MAX and t.endswith(f"sentinel alerts confirm {code}") and t.isascii(), (host, t)
+    assert "DESKTOP-4KQ7V2B:" in TS.sms_text("DESKTOP-4KQ7V2B.office.example.lan", code)
+
+
 # ---- SendGrid and Twilio (stand-in HTTP) ------------------------------------------------------------------
 def test_sendgrid_and_twilio_report_provider_ids_and_delivery_status(cfg, db):
     sms_cfg(email_cfg(cfg))

@@ -190,7 +190,10 @@ class Fake:
 
     def password(self, n: int = 12) -> str:
         alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!#%&*?"
-        return "".join(self.r.choice(alphabet) for _ in range(n))
+        while True:  # a random string can spell "http" or "www": never let a decoy look like it holds a link
+            pw = "".join(self.r.choice(alphabet) for _ in range(n))
+            if "http" not in pw.lower() and "www" not in pw.lower():
+                return pw
 
     def pick(self, xs):  # type: ignore[no-untyped-def]
         return self.r.choice(xs)
