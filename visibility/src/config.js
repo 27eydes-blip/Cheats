@@ -121,7 +121,7 @@ export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 }
 // Client agreement (Tristan, Dec 20 2026): every Stripe payment link makes the client tick "I agree" to the
 // Client Service Agreement before paying (no DocuSign). The page lives at public/agreement/index.html.
 // Change version whenever the agreement text changes, so each deal records which version the client accepted.
-export const AGREEMENT = { path: '/agreement/', version: '2026-12-20' };
+export const AGREEMENT = { path: '/agreement/', version: '2026-12-20-v2' };
 
 // Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
 // stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)
