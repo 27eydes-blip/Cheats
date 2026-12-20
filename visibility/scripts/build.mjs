@@ -86,7 +86,7 @@ const page = (rel) => {
 };
 // the About and service pages come from scripts/pages.mjs
 const { ALL_PAGES } = await import('./pages.mjs');
-for (const rel of ['index.html', '404.html', 'privacy/index.html', ...ALL_PAGES().map((x) => x.path.slice(1) + 'index.html')]) page(rel);
+for (const rel of ['index.html', '404.html', 'privacy/index.html', 'agreement/index.html', ...ALL_PAGES().map((x) => x.path.slice(1) + 'index.html')]) page(rel);
 // the home page at maximum Brotli quality, served by the Worker to browsers that accept br
 // (Cloudflare's on-the-fly compression is lighter; this keeps the page inside a phone's first round trip)
 files.set(join(ROOT, 'public/_br/index.html.br'), brotliCompressSync(Buffer.from(files.get(join(ROOT, 'public/index.html'))), {
