@@ -47,6 +47,11 @@
   tr { page-break-inside: avoid; }
   .empty { padding: 12px; color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; }
   ol.actions li, ul.problems li { margin: 4px 0; }
+  ol.fixes { padding-left: 18px; } ol.fixes li { margin: 0 0 9px; page-break-inside: avoid; }
+  .fix .when { display: inline-block; font-size: 7pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+               padding: 1px 6px; border-radius: 4px; margin-right: 4px; }
+  .rank1 .when { background: #7a1d22; color: #fff; } .rank2 .when { background: #6b5310; color: #fff; }
+  .rank3 .when { background: #2b3440; color: #cfd6df; }
   ul.problems { color: #ffb3b5; }
   .muted { color: var(--muted); } .small { font-size: 8.5pt; }
   .watermark { position: fixed; top: 38%; left: -10%; right: -10%; white-space: nowrap; text-align: center; transform: rotate(-30deg);
@@ -89,8 +94,16 @@
 <ul class="problems">{% for p in d.problems %}<li>{{ p }}</li>{% endfor %}</ul>
 {% endif %}
 
-<h2>Recommended actions</h2>
-<ol class="actions">{% for a in d.actions %}<li>{{ a }}</li>{% endfor %}</ol>
+<h2>Here's what to fix</h2>
+{% if d.fixes %}
+<p class="small muted">Most important first. Each item says what is wrong, why it matters and what to do; the
+  grey line is for your IT contact.</p>
+<ol class="fixes">{% for f in d.fixes %}
+  <li class="fix rank{{ f.rank }}"><span class="when">{{ f.label }}</span> <strong>{{ f.title }}</strong>
+    <div>{{ f.why }}</div><div><em>What to do:</em> {{ f.do }}</div>
+    {% if f.for_it %}<div class="small muted">For IT: <span class="mono">{{ f.for_it }}</span></div>{% endif %}</li>
+{% endfor %}</ol>
+{% else %}<div class="empty">Nothing to fix this month.</div>{% endif %}
 
 <h2>Compared with last month</h2>
 <table>
@@ -154,6 +167,15 @@
 It contains file paths, hashes, counts and process names only: never file contents, never passwords or keys.
 All times are UTC. It covers files and folders Sentinel was set up to watch on this machine; it does not cover
 websites, email accounts or other machines.{% if logo_warning %} Note: {{ logo_warning }}.{% endif %}</p>
+<h2>Supporting records</h2>
+<p class="small">{{ d.records_note }}</p>
+<table>
+  <tr><th style="width:16%">Area</th><th style="width:36%">Record</th><th>This month</th><th style="width:24%">Where it is kept</th></tr>
+  {% for r in d.records %}<tr><td>{{ r.area }}</td><td>{{ r.record }}</td><td>{{ r.this_month }}</td><td class="small">{{ r.where }}</td></tr>{% endfor %}
+</table>
+
+<h2>Technical actions (for your IT contact)</h2>
+<ol class="actions">{% for a in d.actions %}<li>{{ a }}</li>{% endfor %}</ol>
 </main>
 </body>
 </html>

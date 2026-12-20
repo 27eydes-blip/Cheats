@@ -104,6 +104,10 @@ class ReportData:
     canary: list[list[str]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)  # why "Needs attention"
     actions: list[str] = field(default_factory=list)
+    # Phase 4: ranked plain-English "Here's what to fix" list and supporting records (not a compliance claim)
+    fixes: list[dict[str, Any]] = field(default_factory=list)
+    records: list[dict[str, Any]] = field(default_factory=list)
+    records_note: str = ""
     machines: list[str] = field(default_factory=list)
     plan: str = ""
     brand: str = "Gleyde Technologies"
@@ -321,6 +325,12 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
     d.summary = " ".join(parts)
     if not act:
         act.append("Nothing to do. Keep the machine on and Sentinel running.")
+    from sentinel import fixlist, records
+
+    d.fixes = [{k: safe_text(v, 400) if isinstance(v, str) else v for k, v in f.items()}
+               for f in fixlist.as_dicts(fixlist.build(cfg, db, d, now))]
+    d.records = [{k: safe_text(v, 200) for k, v in r.items()} for r in records.as_dicts(records.collect(cfg, db, month))]
+    d.records_note = records.DISCLAIMER
     return d
 
 
@@ -359,6 +369,21 @@ def sample_data(cfg: Config, month: str, client: str | None = None) -> ReportDat
     d.problems = ["1 scheduled scan(s) failed or were missed."]
     d.actions = ["Check the Schedules page: fix the failing target or make sure the scheduler service is running.",
                  "Look over the 2 quarantined file(s) on the Quarantine page."]
+    from sentinel import fixlist, records
+
+    d.fixes = [fixlist.FixItem(2, "runs", "1 scheduled scan failed or was missed", "Scans that do not run cannot find "
+                               "anything.", "Leave the computer on overnight, or ask your IT contact to move the "
+                               "scan to office hours.", "Dashboard, Schedules page").as_dict(),
+               fixlist.FixItem(3, "quarantine", "Look over 2 locked-away files", "They are encrypted and harmless "
+                               "where they are.", "Nothing urgent.", "Dashboard, Quarantine page").as_dict(),
+               fixlist.FixItem(3, "backups", "Check that your office files are backed up", "Sentinel cannot see "
+                               "your backups.", "Ask your IT contact when your files were last backed up.").as_dict()]
+    d.records = [records.Record("Access", "Dashboard sign-ins", "14 successful, 1 failed", "Audit log").as_dict(),
+                 records.Record("Alerts", "Security alerts raised", "4 (0 critical)", "Alerts page").as_dict(),
+                 records.Record("Backups", "Encrypted backups of Sentinel's own records", "4 made", "Audit log").as_dict(),
+                 records.Record("Audit log", "Integrity check of the whole log", "intact (1,204 entries checked)",
+                                "sentinel audit verify").as_dict()]
+    d.records_note = records.DISCLAIMER
     d.status = NEEDS_ATTENTION
     d.headline = "2 threat(s) quarantined"
     d.summary = (f"SAMPLE DATA. In {_month_name(month)}, Gleyde Sentinel ran 62 scans and checked "
@@ -473,7 +498,14 @@ def _reportlab_pdf(data: ReportData) -> bytes:
                                                       else f"{w['cert_days']} days left"),
                   ", ".join(w["headers_missing"]) or "none", w["email_verdict"] or "-"] for w in data.websites],
                 note="" if data.websites else "No websites monitored."),
-        Section("Recommended actions", ["#", "Action"], [[i + 1, x] for i, x in enumerate(data.actions)]),
+        Section("Here's what to fix", ["#", "When", "What", "Why", "What to do"],
+                [[i + 1, f["label"], f["title"], f["why"], f["do"]] for i, f in enumerate(data.fixes)],
+                note="" if data.fixes else "Nothing to fix this month."),
+        Section("Supporting records", ["Area", "Record", "This month", "Where it is kept"],
+                [[r["area"], r["record"], r["this_month"], r["where"]] for r in data.records],
+                note=data.records_note),
+        Section("Technical actions (for your IT contact)", ["#", "Action"],
+                [[i + 1, x] for i, x in enumerate(data.actions)]),
     ]
     return rl(rep, watermark="SAMPLE DATA" if data.sample else "")
 

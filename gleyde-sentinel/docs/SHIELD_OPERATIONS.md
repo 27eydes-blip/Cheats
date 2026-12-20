@@ -165,8 +165,17 @@ done, and only then set `dry_run = false`. If a machine was isolated, run
 - **Previews for sales**: `sentinel report generate --month 2026-11 --sample` writes
   `sample-security-2026-11.pdf`, made-up numbers, watermarked SAMPLE DATA on every page.
   Never send a sample as a real report.
-- Status *Needs attention* lists the reasons and the recommended actions. Read them before
-  the review call.
+- Status *Needs attention* lists the reasons. Read them before the review call.
+- **Here's what to fix** is a ranked list for the office manager: *Fix today*, *Fix this month*,
+  *When you can*. Each item says what is wrong, why it matters and what to do, in plain words.
+  The grey "For IT" line under it is for you. The old technical list is still at the end, under
+  "Technical actions (for your IT contact)".
+- **Supporting records** lists what Sentinel kept this month: dashboard sign-ins, user changes,
+  decoy access, alerts and delivery, real-delivery proof, response incidents, Sentinel's own
+  backups, audit-log entries and integrity, settings changes, scans and quarantine. It is labelled
+  as supporting records for a HIPAA-style risk assessment. **Never present it as proof of HIPAA
+  compliance.** It covers one computer and only what Sentinel does, and it does not cover the
+  office's own backups.
 - **Uptime** comes from heartbeats recorded from this version on. Months before the upgrade
   say "no data". A component that is not used (e.g. no file watcher configured) says "no data".
 
