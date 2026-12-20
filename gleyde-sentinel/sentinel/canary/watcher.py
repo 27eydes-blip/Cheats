@@ -84,6 +84,12 @@ class CanaryWatcher:
         self.fanotify_error: str | None = None
         self._snapshot: ProcessSnapshot | None = None
         self._started_at = utcnow()
+        # Automatic response (off unless [response] enabled). Created here so tests can swap it.
+        self.responder: Any = None
+        if cfg.response.enabled:
+            from sentinel.response import ResponseEngine
+
+            self.responder = ResponseEngine(cfg, db)
         self.reload()
 
     @property
@@ -321,7 +327,7 @@ class CanaryWatcher:
         if note:
             details["ignore_list"] = note
         when = utcnow()
-        self.db.execute(
+        cur = self.db.execute(
             "INSERT INTO canary_events(canary_id, token, path, event_type, occurred_at, pid, process,"
             " cmdline, username, details, exe, attribution, suppressed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (canary["id"], canary["token"], path, event_type, when, who.pid, who.name, who.cmdline,
@@ -333,6 +339,14 @@ class CanaryWatcher:
             from sentinel.alerts.engine import check_in_background
 
             check_in_background(self.cfg, self.db, force=True)
+        if self.responder is not None:  # never blocks: the engine watches in its own thread
+            try:
+                self.responder.on_event({"id": cur.lastrowid, "canary_id": canary["id"], "path": path,
+                                         "event_type": event_type, "occurred_at": when, "pid": who.pid,
+                                         "process": who.name, "exe": who.exe, "username": who.username,
+                                         "attribution": who.method, "suppressed": int(suppressed)})
+            except Exception:
+                swallowed("response engine")
         return True
 
     def _append_log(self, entry: dict[str, Any]) -> None:

@@ -28,7 +28,7 @@ from sentinel.config import ENV_QUARANTINE_KEY, Config, load_config
 
 ENV_DASHBOARD_PASSWORD = "GLEYDE_DASHBOARD_PASSWORD"  # nosec B105 - name of an environment variable, not a secret
 ANSWER_KEYS = {"config_path", "data_dir", "client_name", "machine_name", "plan", "protect", "quick_daily",
-               "full_weekly", "canary_dirs", "office_type", "email_transport", "email_from", "email_to", "smtp_host", "smtp_port",
+               "full_weekly", "canary_dirs", "office_type", "response_level", "response_dry_run", "email_transport", "email_from", "email_to", "smtp_host", "smtp_port",
                "smtp_security", "sms_transport", "sms_from", "sms_to", "report_to", "email_monthly",
                "install_services", "file_watcher", "test_alerts", "key_store"}
 
@@ -49,6 +49,8 @@ class Answers:
     full_weekly: str = "sun@03:30"  # weekly full scan
     canary_dirs: list[str] = field(default_factory=list)  # empty: protected folders, Documents, shared drives
     office_type: str = "general"  # general | accounting | medical | dental | legal: picks the decoy names
+    response_level: int = 0  # 0 = automatic response off; 1-4 = [response] level
+    response_dry_run: bool = True  # log what it would do, do nothing
     email_transport: str = "dry-run"  # dry-run | smtp | sendgrid
     email_from: str = ""
     email_to: list[str] = field(default_factory=list)
@@ -93,6 +95,8 @@ class Answers:
             raise SetupError("SMS recipients must be phone numbers, e.g. +15551230000")
         from sentinel.canary.profiles import OFFICE_TYPES
 
+        if not isinstance(self.response_level, int) or not 0 <= self.response_level <= 4:
+            raise SetupError("response_level: 0 (off) to 4")
         if self.office_type not in OFFICE_TYPES:
             raise SetupError(f"office_type: one of {', '.join(OFFICE_TYPES)}")
         if self.key_store not in ("auto", "keychain", "env"):
@@ -164,6 +168,12 @@ def render_config(a: Answers) -> str:
         "",
         "[canary]",
         f"office_type = {_q(a.office_type)}",
+        "",
+        "[response]",
+        "# Automatic response when a decoy trips. 1 alert only, 2 +snapshot, 3 +stop the program, 4 +isolate.",
+        f"enabled = {'true' if a.response_level else 'false'}",
+        f"level = {max(1, int(a.response_level))}",
+        f"dry_run = {'true' if a.response_dry_run else 'false'}",
         "",
         "[reports]",
         f"email_monthly = {'true' if a.email_monthly and (a.report_to or a.email_to) else 'false'}",
@@ -455,6 +465,12 @@ def interview(p: Prompter, config_path: str = "sentinel.toml") -> tuple[Answers,
     o("   They hold invented records only (no real data). Tell staff not to open or move them.")
     a.canary_dirs = p.items("   Put decoy files in (main folders, Documents, shared drives)",
                             suggested_locations(a.protect))
+    o("   Automatic response when decoys AND many other files change at once (possible ransomware):")
+    o("     0 off (alerts only, recommended to start)   1 alert only, but record incidents")
+    o("     2 + copy the changed files aside   3 + also stop the program   4 + also cut the computer off the network")
+    a.response_level = int(p.choice("   Response level", ["0", "1", "2", "3", "4"], "0"))
+    if a.response_level:
+        a.response_dry_run = p.yes("   Start in dry-run mode (only log what it would do)? Recommended", True)
     o("\n5. Alerts")
     a.email_to = p.items("   Email alerts to (blank = none)", [])
     if a.email_to:

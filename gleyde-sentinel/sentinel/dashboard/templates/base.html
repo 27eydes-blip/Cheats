@@ -50,6 +50,11 @@
   Nobody is being told about problems on these channels. Fix the cause, then run
   <span class="mono">sentinel alerts test-send</span> (see <a href="/alerts">Alerts</a>).</div>
 {% endif %}
+{% if network_isolated %}
+<div class="watcher-down" role="alert"><strong>NETWORK ISOLATED</strong> Sentinel cut this computer off the
+  network at {{ network_isolated.at }} after decoy files and many other files changed. Alerts cannot leave this
+  computer. Once it is safe, run <span class="mono">sentinel response restore-network</span> as administrator.</div>
+{% endif %}
 {% if key_blocked %}
 <div class="watcher-down" role="alert"><strong>QUARANTINE BLOCKED</strong> {{ key_blocked.message }}
   (reported by {{ key_blocked.by }}, last {{ key_blocked.last }}{% if key_blocked.refused %}, {{ key_blocked.refused }} file(s) flagged but not quarantined{% endif %}).

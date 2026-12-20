@@ -64,6 +64,12 @@ def _slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", text).strip("-").lower() or "report"
 
 
+def _isolated(cfg: Config) -> dict | None:
+    from sentinel.response.isolation import is_isolated
+
+    return is_isolated(cfg)
+
+
 def create_app(cfg: Config, db: Database | None = None,
                test_transports: Callable[[], dict[str, Any]] | None = None) -> FastAPI:
     """``test_transports``: for tests, the transports the test-alert button uses."""
@@ -119,6 +125,7 @@ def create_app(cfg: Config, db: Database | None = None,
             "version": __version__, "health": health, "files_health": file_watcher_health(cfg, db),
             "key_blocked": keystore.blocked_state(db), "sched_health": scheduler_health(cfg, db),
             "alert_problems": delivery_problems(cfg, db),
+            "network_isolated": _isolated(cfg),
             "csrf": sess.csrf if sess else "", "client": cfg.client, **ctx})
 
     # ---- login ---------------------------------------------------------

@@ -142,6 +142,16 @@ If real alerts start failing, the dashboard shows a red "ALERTS NOT GETTING THRO
 status` reports it as a problem and `sentinel doctor` shows FAIL once a message has failed
 `[alerts] retry_warn_attempts` times (default 2) or was given up on with no later success.
 
+### Automatic response (off by default)
+
+`[response]` can make Sentinel act when a decoy is changed **and** many other files change, or
+several decoys change, within a minute. The levels are: 1 alert only; 2 also snapshot the changed
+files; 3 also stop the program; 4 also cut the computer off the network. It starts in dry-run mode.
+Leave dry run on for a few weeks, check `sentinel response status` for anything it *would* have
+done, and only then set `dry_run = false`. If a machine was isolated, run
+`sentinel response restore-network` once it is safe. Full details and limits are in
+`docs/sentinel/RESPONSE.md` at the repository root.
+
 ## 5. Monthly report
 
 - Written by the scheduler service on the 1st (or the first time it runs after) for the

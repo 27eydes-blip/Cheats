@@ -98,6 +98,12 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
     delivery = delivery_problems(cfg, db, now)
     problems.extend("ALERTS NOT GETTING THROUGH: " + line for line in delivery["lines"])
     real_tests = {ch: t["state"] for ch, t in test_send_status(cfg, db).items()}
+    from sentinel.response.isolation import is_isolated
+
+    isolated = is_isolated(cfg)
+    if isolated:
+        problems.append(f"NETWORK ISOLATED by Sentinel since {isolated.get('at')}: "
+                        "sentinel response restore-network (as administrator) once it is safe")
     overdue = [{"name": o["name"], "next_due_epoch": o["next_due_epoch"]} for o in S.overdue(cfg, db)]
     c = cfg.client
     return {
@@ -121,4 +127,5 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
                 "live_blocker": redact(live) if live else None, "auto_quarantine": cfg.quarantine.auto_quarantine},
         "ruleset": ruleset,
         "alert_delivery": {"problems": delivery["lines"], "real_test": real_tests},
+        "network_isolated": isolated,
     }

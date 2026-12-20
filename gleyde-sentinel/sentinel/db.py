@@ -226,6 +226,20 @@ CREATE INDEX IF NOT EXISTS idx_deliveries_channel ON alert_deliveries(channel, e
 -- confirmed the message arrived (sentinel alerts confirm CODE). settings_fp is a hash of the channel's
 -- settings (transport, server, sender, recipients; never a secret): a confirmation stops counting once
 -- those change.
+CREATE TABLE IF NOT EXISTS response_incidents (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    at               TEXT NOT NULL,
+    epoch            REAL NOT NULL,
+    trigger_event_id INTEGER,
+    level            INTEGER NOT NULL,
+    dry_run          INTEGER NOT NULL,
+    corroborated     INTEGER NOT NULL,
+    status           TEXT NOT NULL,
+    signals          TEXT,
+    actions          TEXT,
+    notes            TEXT,
+    trigger          TEXT
+);
 CREATE TABLE IF NOT EXISTS alert_test_sends (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     channel      TEXT NOT NULL,

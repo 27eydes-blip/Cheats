@@ -960,6 +960,57 @@ def cmd_alerts_confirm(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# ---- response --------------------------------------------------------------------------------------
+def cmd_response_status(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.response.engine import LEVELS
+    from sentinel.response.isolation import is_isolated
+
+    r = cfg.response
+    db = _open(cfg)
+    rows = db.query("SELECT * FROM response_incidents ORDER BY id DESC LIMIT ?", (args.last,))
+    iso = is_isolated(cfg)
+    if args.json:
+        print(json.dumps({"enabled": r.enabled, "level": r.level, "dry_run": r.dry_run, "isolated": iso,
+                          "incidents": rows}, indent=2, default=str))
+        return EXIT_OK
+    print("Automatic response: " + ("OFF (alerts only)" if not r.enabled else
+          f"level {r.level} ({LEVELS[r.level]}), {'DRY RUN' if r.dry_run else 'LIVE'}"))
+    print(f"  acts only when a decoy is changed AND {r.mass_change_files}+ files change or {r.min_decoys}+ decoys "
+          f"trip within {int(r.window_seconds)} s; cooldown {int(r.cooldown_minutes)} min")
+    if iso:
+        print(f"NETWORK ISOLATED since {iso.get('at')}: undo with  sentinel response restore-network")
+    if not rows:
+        print("No incidents.")
+    for row in rows:
+        acts = json.loads(row["actions"] or "[]")
+        print(f"#{row['id']} {row['at']}  level {row['level']}  {row['status']}"
+              + ("" if row["corroborated"] else " (one weak signal)"))
+        for a in acts:
+            print(f"    {a['detail']}" if a["dry_run"] else f"    {'done' if a['done'] else 'FAILED'}: {a['detail']}")
+        for n in json.loads(row["notes"] or "[]"):
+            print(f"    note: {n}")
+    return EXIT_OK
+
+
+def cmd_response_restore(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import audit as _audit
+    from sentinel.response import isolation as ISO
+
+    res = ISO.restore(cfg)
+    if not res["steps"] and not res["restored"]:
+        print(res.get("reason", "nothing to restore"))
+        return EXIT_OK
+    for st in res["steps"]:
+        print(f"  {'ok ' if st['ok'] else 'ERR'} {' '.join(st['cmd'])}" + (f"  ({st['output']})" if st["output"] else ""))
+    _audit.record(_open(cfg), "network_restored", args.actor or "cli", restored=res["restored"],
+                  since=res.get("since"), steps=[{"cmd": s["cmd"], "ok": s["ok"]} for s in res["steps"]])
+    if res["restored"]:
+        print("Network restored: Sentinel's isolation rules are removed.")
+        return EXIT_OK
+    print("error: some rules could not be removed (are you running as administrator?)", file=sys.stderr)
+    return EXIT_ERROR
+
+
 def cmd_alerts_digest(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import CheckResult
 
@@ -1747,6 +1798,16 @@ def build_parser() -> argparse.ArgumentParser:
     sd = scs.add_parser("daemon", help="run due schedules forever (what the scheduler service runs)")
     sd.add_argument("--verbose", action="store_true")
     sd.set_defaults(func=cmd_schedule_daemon)
+
+    rsp = sub.add_parser("response", help="automatic response to decoy trips: status, undo network isolation")
+    rss = rsp.add_subparsers(dest="action", required=True)
+    rst = rss.add_parser("status", help="settings and recent incidents")
+    rst.add_argument("--last", type=int, default=10)
+    rst.add_argument("--json", action="store_true")
+    rst.set_defaults(func=cmd_response_status)
+    rrn = rss.add_parser("restore-network", help="remove Sentinel's network isolation (run as administrator)")
+    rrn.add_argument("--actor", default="", help="who is restoring (for the audit log)")
+    rrn.set_defaults(func=cmd_response_restore)
 
     al = sub.add_parser("alerts", help="alerts: list, check now, test delivery, send the digest")
     als = al.add_subparsers(dest="action", required=True)

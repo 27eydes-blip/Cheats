@@ -485,6 +485,35 @@ CHECKS: list[Callable[[Config, Database, float], list[Check]]] = [
     check_config_integrity]
 
 
+def check_response(cfg: Config, db: Database, now: float) -> list[Check]:
+    """Automatic response: is it on, at what level, and is this computer cut off right now?"""
+    from sentinel import keystore
+    from sentinel.response.engine import LEVELS
+    from sentinel.response.isolation import is_isolated
+
+    out = []
+    iso = is_isolated(cfg)
+    if iso:
+        out.append(Check("response.isolated", "Network isolation", FAIL,
+                         f"Sentinel cut this computer off the network at {iso.get('at')}",
+                         "once it is safe: sentinel response restore-network (as administrator)"))
+    r = cfg.response
+    if not r.enabled:
+        out.append(Check("response", "Automatic response", PASS, "off (alerts only); see [response] to turn it on"))
+        return out
+    mode = "DRY RUN (logs what it would do)" if r.dry_run else "LIVE"
+    status, fix = PASS, ""
+    if r.level >= 3 and not r.dry_run and not keystore.is_privileged():
+        status, fix = WARN, "run the canary watcher service as administrator/root, or lower [response] level"
+    out.append(Check("response", "Automatic response", status,
+                     f"level {r.level} ({LEVELS[r.level]}), {mode}"
+                     + (": stopping programs and isolating need administrator rights" if fix else ""), fix))
+    return out
+
+
+CHECKS.append(check_response)
+
+
 def run(cfg: Config, db: Database | None = None, now: float | None = None) -> list[Check]:
     now = time.time() if now is None else now
     out: list[Check] = []

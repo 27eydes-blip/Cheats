@@ -43,6 +43,9 @@ dashboard, and they are redacted where they could appear.
 | `quarantine` | Record of each quarantined file (original path, hash, status) | Never: the record lives as long as the vault file |
 | `alerts`, `alert_deliveries` | Alert title and detail lines (paths, hashes, counts), delivery status and the provider's redacted response | `alerts_days` (365); open, unacknowledged alerts are never purged |
 | `alert_test_sends` | Real test sends (`sentinel alerts test-send`): channel, recipients, the provider's response (SMTP reply, message id / SID, delivery status; redacted, no secrets), the confirmation code and when a person confirmed it | `alerts_days` (365); the newest successful test per channel is always kept, as delivery proof |
+| `response_incidents` | Automatic-response incidents: the triggering decoy event (no command line), the signals, the level, what was done or would have been done | kept (small); every incident is also in the audit log |
+| `<data dir>/response/incidents/*/` | Level 2 snapshots: copies of the files that changed during an incident (may contain real office documents) and a SHA-256 manifest. Readable by root/Administrators only when the service runs as root/SYSTEM | not purged automatically: delete once the incident is closed |
+| `<data dir>/response/isolation.json` | While the computer is isolated: when, and the commands that undo it | removed by `sentinel response restore-network` |
 | `canaries`, `canary_events` | Decoy files and what touched them | `canary_events_days` (365) |
 | `heartbeats`, `uptime` | Service liveness | `uptime_days` (400) |
 | `websites`, `web_checks` | Monitored URLs and check results | `web_checks_days` (180) |

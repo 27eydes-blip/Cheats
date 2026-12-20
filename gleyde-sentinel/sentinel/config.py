@@ -425,6 +425,36 @@ class UpdateConfig:
 
 
 @dataclass
+class ResponseConfig:
+    """Automatic response when a decoy trips (Phase 3). OFF unless ``enabled``; dry-run by default.
+
+    Levels (each includes the ones before): 1 alert only; 2 also copy the recently changed files to a
+    snapshot; 3 also stop the program that touched the decoy, when it was identified exactly;
+    4 also cut this computer off the network (``sentinel response restore-network`` undoes it).
+
+    Nothing beyond the alert ever happens on one weak signal: a decoy has to be changed, renamed or
+    deleted (not just read) AND a second signal must agree within ``window_seconds``: at least
+    ``mass_change_files`` files changed in the watched folders, or a second decoy tripped."""
+    enabled: bool = False
+    level: int = 1
+    # Log what WOULD have been done, do nothing. Turn off only after a trial period.
+    dry_run: bool = True
+    window_seconds: float = 60.0
+    mass_change_files: int = 25
+    min_decoys: int = 2
+    # No new automatic action for this long after one (the incident is still logged and alerted).
+    cooldown_minutes: float = 30.0
+    # Extra folders to count file changes in (the protected folders and the decoy folders always count).
+    watch_paths: list[str] = field(default_factory=list)
+    # Never stop these programs, whatever happens (bare names, case-insensitive), on top of the built-in
+    # list of operating-system processes.
+    never_kill: list[str] = field(default_factory=list)
+    # Level 2 snapshot limits.
+    snapshot_max_files: int = 500
+    snapshot_max_mb: int = 500
+
+
+@dataclass
 class AuditConfig:
     """Off-machine copies of the audit chain head (Phase 3D). Fleet check-ins already carry it to the fleet
     server; ``anchor_to`` additionally emails it (``sentinel audit anchor``, and weekly from the scheduler
@@ -463,6 +493,7 @@ class Config:
     retention: RetentionConfig = field(default_factory=RetentionConfig)
     update: UpdateConfig = field(default_factory=UpdateConfig)
     audit: AuditConfig = field(default_factory=AuditConfig)
+    response: ResponseConfig = field(default_factory=ResponseConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -524,6 +555,7 @@ _SECTIONS = {
     "scanner": ScannerConfig,
     "quarantine": QuarantineConfig,
     "canary": CanaryConfig,
+    "response": ResponseConfig,
     "intel": IntelConfig,
     "dashboard": DashboardConfig,
     "rules": RulesConfig,
@@ -595,6 +627,24 @@ def _check_fleet(cfg: "Config") -> None:
     for h in fs.allowed_hosts:
         if not re.fullmatch(r"[a-z0-9.-]{1,253}", str(h)):
             raise ValueError("[fleet_server] allowed_hosts: host names only (no scheme, port or path)")
+
+
+def _check_response(r: ResponseConfig) -> None:
+    def whole(v: object, lo: int, hi: int) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+    if not whole(r.level, 1, 4):
+        raise ValueError("[response] level must be 1 (alert only), 2 (+snapshot), 3 (+stop program) or 4 (+isolate)")
+    if not isinstance(r.window_seconds, (int, float)) or not 10 <= r.window_seconds <= 600:
+        raise ValueError("[response] window_seconds must be between 10 and 600")
+    if not whole(r.mass_change_files, 5, 100000):
+        raise ValueError("[response] mass_change_files must be a whole number of at least 5")
+    if not whole(r.min_decoys, 2, 50):
+        raise ValueError("[response] min_decoys must be a whole number of at least 2")
+    if not isinstance(r.cooldown_minutes, (int, float)) or not 1 <= r.cooldown_minutes <= 1440:
+        raise ValueError("[response] cooldown_minutes must be between 1 and 1440")
+    if not whole(r.snapshot_max_files, 1, 100000) or not whole(r.snapshot_max_mb, 1, 100000):
+        raise ValueError("[response] snapshot limits must be positive whole numbers")
 
 
 def _check_canary(c: CanaryConfig) -> None:
@@ -708,6 +758,7 @@ def load_config(path: str | Path | None = None) -> Config:
     _check_alerts(cfg.alerts)
     _check_client(cfg.client)
     _check_canary(cfg.canary)
+    _check_response(cfg.response)
     if any(f not in ("html", "pdf") for f in cfg.reports.formats):
         raise ValueError("[reports] formats: use html and/or pdf")
     if not (0 < cfg.reports.uptime_target <= 100):

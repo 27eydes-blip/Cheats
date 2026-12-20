@@ -123,7 +123,7 @@ def test_noninteractive_without_keychain_never_prints_a_key(tmp_path, folders, m
 
 def test_interview_and_env_key(tmp_path, folders, monkeypatch):
     docs, share = folders
-    replies = iter(["Acme Dental", "", f"{docs}, {share}", "01:15", "sat@04:00", "n", "dental", str(share),
+    replies = iter(["Acme Dental", "", f"{docs}, {share}", "01:15", "sat@04:00", "n", "dental", str(share), "3", "y",
                     "ops@example.invalid", "smtp", "alerts@acme.example", "smtp.example.invalid", "465",
                     "+15551230000", "+15559870000", "y", "", "y"])
     secrets = iter(["short", "long-enough-password", "long-enough-password"])
@@ -135,6 +135,7 @@ def test_interview_and_env_key(tmp_path, folders, monkeypatch):
     assert a.smtp_port == 465 and a.smtp_security == "ssl" and a.sms_transport == "twilio"
     assert a.report_to == ["ops@example.invalid"] and any("GLEYDE_SMTP_PASSWORD" in s for s in said)
     assert a.office_type == "dental" and a.canary_dirs == [str(share)]
+    assert a.response_level == 3 and a.response_dry_run
     assert any("Patient Billing.xlsx" in s for s in said)  # the owner sees what the decoys will be called
     monkeypatch.setattr(keystore, "keyring_available", lambda: False)
     shown: list[str] = []
