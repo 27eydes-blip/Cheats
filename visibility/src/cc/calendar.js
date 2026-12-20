@@ -60,7 +60,9 @@ const fold = (line) => { const out = []; for (let i = 0; i < line.length; i += 7
 // Organizer (host) is the joint inbox; the team (info@ and both founders) are CHAIR attendees, the
 // calendar-invite word for co-hosts; the prospect, when given, is a required participant.
 const cleanAddr = (a) => String(a).replace(/[\r\n;:,"]/g, '').trim();
-export function ics({ uid, start, end, summary, description, location, organizerEmail = BRAND.meetingHost, team = BRAND.meetingTeam, prospect }) {
+// sequence: 0 for a new invite; a moved meeting sends the same uid with a higher sequence, so calendars
+// update the event they already have instead of adding a second one. method CANCEL removes it.
+export function ics({ uid, start, end, summary, description, location, organizerEmail = BRAND.meetingHost, team = BRAND.meetingTeam, prospect, sequence = 0, method = 'REQUEST' }) {
   const attendees = [];
   const seen = new Set();
   const add = (email, role, name) => {
@@ -72,8 +74,8 @@ export function ics({ uid, start, end, summary, description, location, organizer
   };
   for (const t of team) add(t, 'CHAIR');
   if (prospect?.email) add(prospect.email, 'REQ-PARTICIPANT', prospect.name);
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gleyde Technologies//AI Visibility//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT',
-    `UID:${uid}`, `DTSTAMP:${icsDate(Date.now())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gleyde Technologies//AI Visibility//EN', `METHOD:${method}`, 'BEGIN:VEVENT',
+    `UID:${uid}`, `SEQUENCE:${Number(sequence) || 0}`, `DTSTAMP:${icsDate(Date.now())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsText(summary)}`, `DESCRIPTION:${icsText(description)}`, `LOCATION:${icsText(location)}`, `URL:${icsText(location)}`,
-    `ORGANIZER;CN=Gleyde Marketing:mailto:${cleanAddr(organizerEmail)}`, ...attendees, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+    `ORGANIZER;CN=Gleyde Marketing:mailto:${cleanAddr(organizerEmail)}`, ...attendees, method === 'CANCEL' ? 'STATUS:CANCELLED' : 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }

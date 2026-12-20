@@ -173,6 +173,22 @@ export async function deleteMeetEvent(env, eventId, fetchImpl = fetch) {
   } catch { return false; }
 }
 
+// Move a meeting's Google event to a new time (the prospect picked a new time on /m/<token>). The Meet
+// link stays the same. sendUpdates=none: the site emails the prospect itself. Returns true when moved.
+export async function moveMeetEvent(env, eventId, { start, end }, fetchImpl = fetch) {
+  if (!eventId || !googleConfigured(env)) return false;
+  try {
+    const token = await accessToken(env, fetchImpl);
+    if (!token) return false;
+    const r = await fetchImpl(`${CAL}/${encodeURIComponent(eventId)}?sendUpdates=none`, {
+      method: 'PATCH', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ start: { dateTime: new Date(start).toISOString(), timeZone: MEETINGS.timezone }, end: { dateTime: new Date(end).toISOString(), timeZone: MEETINGS.timezone } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
 // Used by both booking paths: make the Google event, store it on the meeting, and say which link to use.
 export async function meetingRoom(env, meeting, fallback) {
   const g = await createMeetEvent(env, meeting);

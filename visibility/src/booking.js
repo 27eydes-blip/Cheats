@@ -11,6 +11,7 @@ import { slots } from './cc/api.js';
 import { siteUrl } from './public.js';
 import { alertLater, clean, fmtAlertTime } from './discord.js';
 import { BRAND, LIMITS, MEETINGS } from './config.js';
+import { ensureReminderSchema, newManageToken, manageUrl } from './reminders.js';
 
 // booked_by for a meeting the prospect booked on the website (no caller gets credit for it)
 export const WEBSITE_BOOKER = 0;
@@ -56,9 +57,11 @@ export async function handleBook(req, env, ctx) {
     lead = { id: r.meta.last_row_id, audit_token: null };
   }
   let meetingId;
+  await ensureReminderSchema(env);
+  const manageToken = newManageToken();
   try {
-    const r = await env.DB.prepare("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?)")
-      .bind(lead.id, WEBSITE_BOOKER, slot.start, slot.end, m.name, m.email, shared, t).run();
+    const r = await env.DB.prepare("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, manage_token, prospect_tz) VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?, ?)")
+      .bind(lead.id, WEBSITE_BOOKER, slot.start, slot.end, m.name, m.email, shared, t, manageToken, tz).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'That time was just taken. Please pick another one.', { slotGone: true }); }
   // A stranger only needs a business's phone or email to land on its lead here, so a booking from the
@@ -83,7 +86,9 @@ Join the Google Meet call here: ${video}
 
 ${report ? `Your free AI Visibility Report is here, if you would like to look before we talk:\n${report}\n\n` : ''}On the call we will go through what we found on your site, what matters most for your business, and what fixing it would involve. There is no obligation, and we will not promise rankings or that any AI tool will name you: results depend on your business and your market.
 
-Need a different time? Just reply to this email.
+We will send you a reminder the day before and an hour before the call.
+
+Need a different time? Pick one here: ${manageUrl(siteUrl(env, req), manageToken)}
 
 ${BRAND.division}
 ${BRAND.company}

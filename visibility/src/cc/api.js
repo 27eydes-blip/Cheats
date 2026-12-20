@@ -15,6 +15,7 @@ import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
+import { ensureReminderSchema, newManageToken, manageUrl } from '../reminders.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
 import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
 import { callScript } from './script.js';
@@ -891,9 +892,11 @@ async function bookMeeting(req, env, ctx, me) {
   let video = shared;
   const t = now();
   let meetingId;
+  await ensureReminderSchema(env);
+  const manageToken = newManageToken();
   try {
-    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, brief) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?, ?)')
-      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t, JSON.stringify(brief)).run();
+    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, brief, manage_token) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?, ?, ?)')
+      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t, JSON.stringify(brief), manageToken).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'Someone just booked that time. Pick another slot.'); }
   await env.DB.batch([
@@ -921,7 +924,9 @@ Join the video call here: ${video}
 
 ${report ? `Your free AI Visibility Report for ${lead.business} is here, if you would like to look before we talk:\n${report}\n\n` : ''}On the call we will go through what the report found, what matters most for your business, and what fixing it would involve. There is no obligation, and we will not promise rankings or that any AI tool will name you: results depend on your business and your market.
 
-Need a different time? Just reply to this email.
+We will send you a reminder the day before and an hour before the call.
+
+Need a different time? Pick one here: ${manageUrl(base, manageToken)}
 
 ${BRAND.division}
 ${BRAND.company}

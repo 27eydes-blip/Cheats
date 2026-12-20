@@ -389,6 +389,23 @@ export const CALLER_CHECKS = {
   reuseDays: 30,
 };
 
+// Reminder emails to the prospect before a booked walkthrough (Tristan, Dec 20 2026, after the first
+// no-show). These are reminders for a meeting the prospect booked, not reports, so they run on a timer
+// (the 10-minute cron in wrangler.jsonc). Every reminder has the Meet link and a "Pick a new time" link
+// (/m/<token>) where the prospect can move or cancel the call with one click.
+export const REMINDERS = {
+  dayBeforeHours: 24, // first reminder: 24 hours before the start
+  // ...but only when the meeting was booked at least this long before the start, so someone who just
+  // got the confirmation email does not get a "tomorrow" reminder a few hours later
+  dayBeforeMinBookedHours: 36,
+  hourBeforeMinutes: 60, // second reminder: an hour before the start
+  hourBeforeMinBookedHours: 3, // skipped when the call was booked less than 3 hours ahead
+  // a prospect can move their own call this many times; after that the page asks them to reply by email
+  maxReschedules: 3,
+  // the cron that sends them (must match a schedule in wrangler.jsonc "triggers")
+  cron: '*/10 * * * *',
+};
+
 export const LIMITS = {
   // Free checks on the public website per connection (IP) per day. Tristan (2026-12-17): limit it for
   // visitors; the owners (signed in to /team on that browser) have no limit. No short (per 10 minutes)
@@ -396,6 +413,8 @@ export const LIMITS = {
   auditsPerIpPerDay: 3,
   contactPerIpPerHour: 5,
   bookingsPerIpPerHour: 4,
+  // the prospect's own "Pick a new time" page (/m/<token>): moves and cancels per connection per hour
+  meetingChangesPerIpPerHour: 6,
   slotsPerIpPer10Min: 60,
   loginPerIpPer15Min: 10,
   signupPerIpPerHour: 5,

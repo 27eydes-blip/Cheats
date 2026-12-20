@@ -26,7 +26,9 @@
   },
   // 13:00 UTC = 8 AM Detroit in winter (9 AM in summer): top up callers' lists (src/cc/autofill.js)
   // No report runs on a timer (Tristan, Dec 19 2026): every report is made by hand in /team when needed.
-  "triggers": { "crons": ["0 13 * * *"] },
+  // Every 10 minutes: reminder emails to prospects with a booked call, 24 hours and 1 hour before
+  // (src/reminders.js, REMINDERS.cron in config.js). One small D1 read per run.
+  "triggers": { "crons": ["0 13 * * *", "*/10 * * * *"] },
   "observability": { "enabled": true },
   // the deployed version's id: /team API answers carry it (x-team-build), so a tab left open across a
   // deploy notices and loads the new page instead of showing old buttons and filters
