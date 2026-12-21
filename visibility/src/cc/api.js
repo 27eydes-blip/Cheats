@@ -52,6 +52,8 @@ async function ensureSchema(env) {
   for (const col of ['deactivated_at INTEGER', 'must_change_pw INTEGER NOT NULL DEFAULT 0']) {
     try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
+  // migration 0027: where a caller heard about us (?src= on the /team link), for comparing recruiting plays
+  try { await env.DB.prepare('ALTER TABLE users ADD COLUMN signup_source TEXT').run(); } catch { /* already there */ }
   // migration 0018: the closing brief saved with each meeting booked from /team
   try { await env.DB.prepare('ALTER TABLE meetings ADD COLUMN brief TEXT').run(); } catch { /* already there */ }
   // migration 0016: "Keep me signed in"
@@ -636,7 +638,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
     needAdmin(); // callers see no list of the team
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, n.niche,
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, u.signup_source, n.niche,
       (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
       FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? 'LEFT JOIN caller_commission cc ON cc.user_id = u.id' : ''} ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
     return json({ ok: true, users: results });
