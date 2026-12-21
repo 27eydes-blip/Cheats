@@ -629,13 +629,14 @@ function visitorsCard() {
   const list = (title, rows) => el('div', { class: 'visit-col' }, el('h3', { text: title }),
     rows.length ? el('ul', { class: 'plain-list visit-list' }, rows.map(([label, n]) => el('li', {}, el('span', { text: label }), el('b', { text: n.toLocaleString('en-US') }))))
       : el('p', { class: 'small muted m-0', text: 'Nothing yet.' }));
+  const count = (n, word, span, after = '') => tile(n.toLocaleString('en-US'), `${word}${n === 1 ? '' : 's'}${after}, ${span}`);
   api('GET', '/traffic?days=30').then((d) => {
     if (!d.on) { put(body, el('p', { class: 'muted m-0', text: 'Visitor counting is switched off (TRAFFIC in config.js).' })); return; }
     if (!d.since) { put(body, el('p', { class: 'muted m-0', text: 'No visits counted yet. Counting starts the day this version goes live, and shows people only: search engines, AI crawlers and anyone signed in to /team are left out.' })); return; }
     const n = d.next;
     const did = [['Ran the free check', n.checks], ['Left their contact details', n.leftDetails], ['Booked a meeting on the site', n.bookings], ['Sent a message', n.messages]].filter(([, v]) => v != null);
     put(body,
-      el('div', { class: 'stats-strip tight visit-tiles' }, tile(d.week.visitors.toLocaleString('en-US'), 'visitors, last 7 days'), tile(d.total.visitors.toLocaleString('en-US'), 'visitors, last 30 days'), tile(d.total.views.toLocaleString('en-US'), 'pages opened, last 30 days')),
+      el('div', { class: 'stats-strip tight visit-tiles' }, count(d.week.visitors, 'visitor', 'last 7 days'), count(d.total.visitors, 'visitor', 'last 30 days'), count(d.total.views, 'page', 'last 30 days', ' opened')),
       el('div', { class: 'visit-grid' },
         list('Where visits came from', d.sources.map((x) => [sourceName(x.source), x.views])),
         list('Pages opened', d.pages.map((x) => [PAGE_NAMES[x.path] || x.path, x.views])),

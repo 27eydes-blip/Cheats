@@ -558,7 +558,7 @@ export function clientReportHtml(m, token) {
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
 <header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt=""></a>
-<div class="actions"><a class="btn" href="/cr/${e(token)}.pdf" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
+<div class="actions"><a class="btn" href="/cr/${e(token)}.pdf" download aria-label="Download PDF"><span><span class="btn-long">Download </span>PDF</span></a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   <section class="r-cover">
     <p class="eyebrow">Monthly report · ${e(monthLabel(m.month))}</p>

@@ -553,8 +553,14 @@ try {
     await admin.goto(url + '/team/#/owner');
     await admin.waitForSelector('#visitors-card .visit-grid');
     const vc = await admin.textContent('#visitors-card');
-    assert.match(vc, /visitors, last 7 days/); assert.match(vc, /google\.com/); assert.match(vc, /Link tagged "sef"/); assert.match(vc, /About/); assert.match(vc, /Home page/);
+    assert.match(vc, /visitors?, last 7 days/); assert.match(vc, /google\.com/); assert.match(vc, /Link tagged "sef"/); assert.match(vc, /About/); assert.match(vc, /Home page/);
     assert.match(vc, /Ran the free check/); assert.match(vc, /Our own count, with no cookies/); assert.match(vc, /Where visits came from/);
+    // the three totals read correctly for one and for many ("1 visitor", "2 visitors", "1 page opened")
+    for (const t of await admin.$$eval('#visitors-card .visit-tiles > *', (els) => els.map((x) => x.textContent))) {
+      const m = t.match(/^([\d,]+)\s*(visitor|page)(s?)( opened)?, last (7|30) days$/);
+      assert.ok(m, `visitor total reads oddly: "${t}"`);
+      assert.equal(m[3] === '', Number(m[1].replace(/,/g, '')) === 1, `singular or plural: "${t}"`);
+    }
 
     // backup: the Needs you line jumps to the card on this page; the button saves one file with no passwords in it
     assert.match(await admin.textContent('#backup-card'), /No backup has been downloaded yet/);
@@ -779,6 +785,19 @@ try {
     assert.match(await rp.textContent('main'), /Your numbers/);
     assert.match(await rp.textContent('main'), /Phone calls from the Google listing\s*42/);
     assert.ok(await rp.evaluate(() => document.documentElement.scrollWidth <= 390), 'the report with its numbers table fits a phone');
+    // the bar at the top stays one tidy row on a phone: logo, Download PDF, Print
+    await rp.evaluate(() => document.fonts.ready);
+    const bar = () => rp.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return { h: b('.r-top').height, pdf: b('.r-top .actions a.btn').top, print: b('#print').top, long: getComputedStyle(document.querySelector('.r-top .btn-long')).display !== 'none', fits: document.documentElement.scrollWidth <= innerWidth }; });
+    let tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && tb.long && tb.fits, `report header on a 390px phone: one row with the full "Download PDF" label (${JSON.stringify(tb)})`);
+    await rp.setViewportSize({ width: 360, height: 640 }); await rp.waitForTimeout(150);
+    tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && tb.long && tb.fits, `report header on a 360px phone: still one row with the full label (${JSON.stringify(tb)})`);
+    await rp.setViewportSize({ width: 320, height: 640 }); await rp.waitForTimeout(150);
+    tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && !tb.long && tb.fits, `report header on a 320px phone: one row, the label shortened to "PDF" (${JSON.stringify(tb)})`);
+    assert.equal(await rp.getAttribute('.r-top .actions a.btn', 'aria-label'), 'Download PDF');
+    await rp.setViewportSize({ width: 390, height: 844 });
     await rp.waitForTimeout(600); await rp.screenshot({ path: out + 'client-report-numbers-phone.png', fullPage: true });
     await rp.close();
   }
