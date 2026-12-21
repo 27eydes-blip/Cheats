@@ -39,7 +39,7 @@ export const PACKAGES = [
     name: 'Starter',
     setup: 500,
     monthly: 750,
-    summary: 'We get the basics right by hand, then keep them right every month.',
+    summary: 'We get the basics right, then keep them right every month.',
     includes: [
       'At setup: a full 32-point audit of your website, reviewed by a person',
       'At setup: website fixes so search and AI tools can read every page',
@@ -48,6 +48,8 @@ export const PACKAGES = [
       'Every month: we re-run the full check and fix whatever slipped',
       'Every month: Google profile kept current: hours, services, photos and posts',
       'Every month: a plain-English report of what we did and what changed',
+      // every plan (Dec 21 2026): a short by-hand AI answer check, so no client's report says "not checked"
+      'Every month: we ask ChatGPT and Google AI three questions your customers ask, and show you the answers',
       'Every month: email access to our team whenever you have a question',
     ],
   },
@@ -130,7 +132,7 @@ export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 }
 // Client agreement (Tristan, Dec 20 2026): every Stripe payment link makes the client tick "I agree" to the
 // Client Service Agreement before paying (no DocuSign). The page lives at public/agreement/index.html.
 // Change version whenever the agreement text changes, so each deal records which version the client accepted.
-export const AGREEMENT = { path: '/agreement/', version: '2026-12-20-v2' };
+export const AGREEMENT = { path: '/agreement/', version: '2026-12-21-v3' };
 
 // Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
 // stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)

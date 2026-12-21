@@ -781,12 +781,14 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* Logo in the footer, 2026-12-12 */
 .footer-logo { display: block; height: 30px; width: auto; margin-bottom: 1rem; }
 
-/* New Year rate (2026-12-18): the regular price struck through, the rate below it, the saving under that.
-   Plain, in the site's own blues. src/worker.js and app.js remove [data-promo] and the strike once
-   NEW_YEAR_RATE ends, so the cards go back to the regular price. */
+/* New Year rate (2026-12-18): the rate, then the regular price with a plain label, the saving under that.
+   No strike-through (2026-12-21): nobody has paid the regular price yet, so it is shown as the price
+   from February 1, never as a former price. src/worker.js and app.js remove [data-promo] (the label
+   included) once NEW_YEAR_RATE ends, so the cards go back to the regular price on its own. */
 .plan-ny { margin: 0 0 .15rem; text-align: center; color: var(--blue-d); font-weight: 600; font-size: .95rem; }
-.plan-price[data-promo-was] b { font-size: 1.25rem; font-weight: 600; color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
-.plan-price[data-promo-was] span { font-size: .85rem; }
+.plan-price[data-promo-was] { flex-wrap: wrap; margin-top: .45rem; font-size: .95rem; color: var(--muted); }
+.plan-price[data-promo-was] b { font-size: 1.05rem; font-weight: 700; color: var(--ink); letter-spacing: 0; }
+.plan-price[data-promo-was] span { font-size: .95rem; font-weight: 500; }
 .plan-price.ny { margin-top: .1rem; }
 .plan-save { margin: .35rem 0 0; text-align: center; color: var(--ink); font-size: .95rem; }
 .plan-save b { color: var(--blue-d); }

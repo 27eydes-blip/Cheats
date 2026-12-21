@@ -124,7 +124,10 @@ test('founders are kept off the public page for now: no photos, no personal emai
   assert.doesNotMatch(html, /mailto:(sameyde|tristankerr)@/);
   assert.doesNotMatch(html, /Sam and Tristan|Sam Eyde III and Tristan Kerr/);
   assert.match(html, /<h1 id="hero-title">When AI picks the best, <span class="shine">does it say your name\?<\/span><\/h1>/);
-  assert.match(html, /Our team of trained professionals will go through your report with you/);
+  assert.match(html, /Our team will go through your report with you/);
+  // Dec 21 2026 (gaps review): no claim the playbooks do not back. A person checks everything; AI tools help draft.
+  assert.doesNotMatch(html, /trained professionals|People, not AI|by hand/i);
+  assert.match(html, /A person checks and approves every page and every change\. Nothing is published automatically\./);
   assert.match(html, /href="mailto:info@gleydetechnologies\.com"/);
 });
 
@@ -166,19 +169,52 @@ test('getting around: the footer links to every section, and phones get two equa
 test('the plans on the home page match the packages in config.js', async () => {
   const { PACKAGES } = await import('../src/config.js');
   const usd = (n) => '$' + n.toLocaleString('en-US');
-  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price"[^>]*><b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
+  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price" data-promo-was>(?:<span class="plan-reg" data-promo>[^<]*<\/span> )?<b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
   assert.deepEqual(cards, PACKAGES.map((p) => [p.id, p.name, usd(p.monthly), usd(p.setup)]));
   assert.match(text, /No minimum term/);
-  // New Year rate: the full price struck through, then the rate; the end date matches config.js
+  // New Year rate: the rate first, then the regular price with a plain label; the end date matches config.js
   const { NEW_YEAR_RATE } = await import('../src/config.js');
-  const rates = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?class="plan-price" data-promo-was><b>[^<]+<\/b>[\s\S]*?class="plan-price ny" data-promo><b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2]]);
+  const rates = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?class="plan-price ny" data-promo><b>([^<]+)<\/b>[\s\S]*?class="plan-price" data-promo-was>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(rates, PACKAGES.map((p) => [p.id, usd(NEW_YEAR_RATE.monthly[p.id])]));
+  // no fake former prices (Tristan): the regular price is never struck through. It is labelled as the price
+  // from the day after the offer ends, and the label goes away with the offer (data-promo)
+  const fromDay = new Date(NEW_YEAR_RATE.endsAt).toLocaleDateString('en-US', { timeZone: 'America/Detroit', month: 'long', day: 'numeric' });
+  assert.equal((html.match(new RegExp(`<span class="plan-reg" data-promo>Regular price from ${fromDay}:</span>`, 'g')) || []).length, PACKAGES.length);
+  const site = readFileSync(new URL('site.css', web), 'utf8');
+  assert.doesNotMatch(site, /line-through/, 'no struck-through price anywhere');
   assert.equal(Date.parse(/data-promo-ends="([^"]+)"/.exec(html)[1]), NEW_YEAR_RATE.endsAt);
   // the saving shown on each card is the real difference
   const saves = [...html.matchAll(/class="plan-save" data-promo>You save <b>\$([\d,]+)<\/b> a month \((\d+)% off\)/g)].map((m) => [Number(m[2]), m[1]]);
   assert.deepEqual(saves, PACKAGES.map((p) => [Math.round(100 * (1 - NEW_YEAR_RATE.monthly[p.id] / p.monthly)), (p.monthly - NEW_YEAR_RATE.monthly[p.id]).toLocaleString('en-US')]));
   assert.match(text, /sign by January 31, 2027/i);
   assert.doesNotMatch(text, /founding/i, 'never called a founding rate');
+});
+
+// Plan scope lives in one place: PACKAGES in src/config.js. The plan cards list exactly those lines, and
+// Schedule A of the client agreement has one line for each of them (in its own formal wording).
+test('plan scope in one place: the plan cards and Schedule A follow config.js', async () => {
+  const { PACKAGES, AGREEMENT } = await import('../src/config.js');
+  const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\u2019/g, "'").trim();
+  // the cards sit under "Then, every month", so two lines word the month differently from config.js
+  const low = (t) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/ every month$/, '').replace(/^a monthly call /, 'a call ');
+  const agreement = readFileSync(new URL('agreement/index.html', pub), 'utf8');
+  const schedule = agreement.slice(agreement.indexOf('Schedule A: Services by plan'));
+  for (const p of PACKAGES) {
+    const card = html.slice(html.indexOf(`data-plan="${p.id}"`), html.indexOf('</li>\n        <li class="plan', html.indexOf(`data-plan="${p.id}"`)) > 0 ? html.indexOf('</li>\n        <li class="plan', html.indexOf(`data-plan="${p.id}"`)) : html.indexOf('</ul>\n      <p class="plans-note"'));
+    const shown = [...card.matchAll(/<li><b class="step-n" aria-hidden="true">\d+<\/b><span>([\s\S]*?)<\/span><\/li>/g)].map((m) => low(plain(m[1])));
+    const own = p.includes.filter((x) => !/^Everything in /.test(x)).map((x) => low(x.replace(/^(At setup|Every month): /, '').replace(/\u2019/g, "'")));
+    assert.deepEqual(shown, own, `${p.name}: the plan card lists what config.js lists`);
+    // Schedule A: the same number of setup and monthly lines for this plan
+    const at = schedule.indexOf(`<h3>${p.name}:`);
+    assert.ok(at > 0, `${p.name} is in Schedule A`);
+    const next = schedule.indexOf('<h3>', at + 4);
+    const part = schedule.slice(at, next > 0 ? next : undefined);
+    assert.equal((part.match(/<li>/g) || []).length, own.length, `${p.name}: Schedule A has one line per plan card line`);
+  }
+  // facts that changed: Google retired profile Q&A, so no plan promises it; every plan has the AI answer check
+  assert.doesNotMatch(agreement, /questions and answers/);
+  assert.match(schedule, /what ChatGPT and Google AI features say in answer to three questions your customers ask/);
+  assert.match(agreement, new RegExp(`Version ${Number(/-v(\d+)$/.exec(AGREEMENT.version)[1])}, `), 'the page shows the version in config.js');
 });
 
 test('the logo (answer bubble) shows on every page, with favicons, app icons and a share image', () => {

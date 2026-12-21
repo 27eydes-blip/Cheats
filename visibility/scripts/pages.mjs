@@ -54,13 +54,13 @@ export const SERVICES = [
     short: 'Website content',
     type: 'Website content writing and fixes',
     title: 'Website content that answers your customers',
-    lead: 'We write and fix the pages on your website so search engines and AI assistants can read them, understand what you do and where, and quote you. People on our team write every page.',
+    lead: 'We write and fix the pages on your website so search engines and AI assistants can read them, understand what you do and where, and quote you. A person on our team checks and approves every page before it goes live.',
     body: [
       'AI assistants lift short, direct statements. A homepage that opens with a slogan gives them nothing to quote. We rewrite the opening of each page to say who you are, what you do and where, in one plain sentence, then back it with facts: years in business, licences, service areas, typical prices or time frames.',
       'We give each main service its own page, and we answer the questions your customers actually ask on the phone. We also fix the technical basics that stop crawlers from reading a site: robots.txt rules that block AI crawlers, missing sitemaps, text that only appears after JavaScript runs, and pages marked “noindex” by mistake.',
     ],
     faq: [
-      ['Do you use AI to write the pages?', 'No. People on our team write and edit every page, using the facts you give us about your business. You approve the wording before it goes live.'],
+      ['Do you use AI to write the pages?', 'We use AI tools to help with research and first drafts, working only from the facts you give us about your business. A person on our team edits and approves every page, and you approve the wording before it goes live. Nothing is published automatically.'],
       ['Do I have to change website builders?', 'No. We work in the site you already have, such as WordPress, Wix, Squarespace or a custom site. If we cannot edit something ourselves, we tell you or your web person exactly what to change.'],
       ['How many pages do you write?', 'At setup we fix the pages you already have. On the Growth and Domination plans we add new FAQ and service pages every month for the questions people ask.'],
     ],
@@ -222,7 +222,7 @@ ${s.body.map((p) => `  <p>${esc(p)}</p>`).join('\n')}
   <h2>Questions people ask</h2>
 ${qa(s.faq)}
   <h2>Who does the work</h2>
-  <p>Gleyde Marketing is a small team based in East Lansing, Michigan. People on our team do this work by hand for local businesses across the United States, online. We never promise rankings or that any AI tool will name your business. <a href="/about/">About us</a>.</p>
+  <p>Gleyde Marketing is a small team based in East Lansing, Michigan. Our team does this work for local businesses across the United States, online, and a person checks and approves every change. We never promise rankings or that any AI tool will name your business. <a href="/about/">About us</a>.</p>
   ${cta}
   <h2>Our other services</h2>
   <ul class="link-list">${others}</ul>`;
@@ -241,7 +241,7 @@ export function servicesHub() {
   const path = '/services/';
   const body = `  <p class="eyebrow">Gleyde Marketing</p>
   <h1>Our services</h1>
-  <p class="lead">Gleyde Marketing is an AI search marketing team based in East Lansing, Michigan. We help local businesses across the United States get found and trusted by search engines and AI assistants such as ChatGPT, Gemini and Google’s AI Overviews. People on our team do every piece of this work by hand.</p>
+  <p class="lead">Gleyde Marketing is an AI search marketing team based in East Lansing, Michigan. We help local businesses across the United States get found and trusted by search engines and AI assistants such as ChatGPT, Gemini and Google’s AI Overviews. Our team does the work, and a person checks and approves every page and every change.</p>
   <ul class="service-list">
 ${SERVICES.map((s) => `    <li><h2><a href="/services/${s.slug}/">${esc(s.short)}</a></h2><p>${esc(s.lead.split('. ')[0])}.</p></li>`).join('\n')}
   </ul>
@@ -258,7 +258,7 @@ ${SERVICES.map((s) => `    <li><h2><a href="/services/${s.slug}/">${esc(s.short)
 
 export const ABOUT_FAQ = [
   ['Where is Gleyde Marketing based?', 'In East Lansing, Michigan. We work with local businesses anywhere in the United States, entirely online: video calls for meetings and remote work on your website and listings.'],
-  ['Who does the work?', 'People on our team. We use software to run checks and track results, but people write your pages, update your listings and reply to your reviews.'],
+  ['Who does the work?', 'Our team. We use software tools, including AI, to help with research, checks and first drafts. A person on our team checks and approves every page, listing change and review reply, and nothing is published automatically.'],
   ['Do you guarantee results?', 'No. Nobody can honestly guarantee rankings or that an AI tool will name a business. We fix what is in your control and report every month on what we changed and what we see.'],
 ];
 
@@ -269,7 +269,7 @@ export function aboutPage() {
   <p class="lead">Gleyde Marketing is an AI search marketing team based in East Lansing, Michigan. We help local businesses (plumbers, dentists, roofers, salons and many more) get found, understood and trusted when customers ask ChatGPT, Gemini or Google’s AI for a recommendation.</p>
   <p>We started in 2026 because more and more people ask an AI assistant who to call, and most local business websites were never built to be read by one. The fixes are mostly well-known basics, done thoroughly: clear pages for each service, structured data, a complete Google Business Profile, real reviews, and the same name, address and phone everywhere.</p>
   <h2>Who we are</h2>
-  <p>Gleyde Marketing is a division of Gleyde Technologies, LLC, a Michigan company. It was co-founded by Sam Eyde III and Tristan Kerr, who run it together. Our team does the work by hand and reviews every report a person reads.</p>
+  <p>Gleyde Marketing is a division of Gleyde Technologies, LLC, a Michigan company. It was co-founded by Sam Eyde III and Tristan Kerr, who run it together. Our team does the work, and a person checks every change and every report before you see it.</p>
   <h2>How we work</h2>
   <p>Every client starts with our free AI Visibility Check, a 32-point audit of their website, and a 15-minute video walkthrough of the results with our team. If you sign up, we fix the problems on a monthly plan and send a plain-English report each month of what we changed and what we see in AI answers. There is no minimum term.</p>
   <p>We follow Google’s published guidance. We never use fake reviews, spam or secret tricks, and we never promise rankings.</p>
