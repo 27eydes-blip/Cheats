@@ -857,6 +857,12 @@ tr.tax-done td { opacity: .6; }
 #first-calls .row { flex-wrap: wrap; gap: .4rem .6rem; }
 .niche-name .pill { margin-left: .4rem; }
 .pill.muted { background: var(--ice); color: var(--ivory-2); }
+/* Owners: a client's own numbers (Clients > Report) */
+.num-rows { display: grid; gap: .7rem; text-align: left; }
+.num-row { display: grid; grid-template-columns: 1fr; gap: .2rem .8rem; align-items: center; }
+.num-row label { font-weight: 600; }
+.num-row .num-in { width: 100%; max-width: 9rem; }
+@media (min-width: 48rem) { .num-row { grid-template-columns: minmax(0, 22rem) 9rem minmax(0, 1fr); } }
 /* Owners: website visitors card */
 .visit-tiles.stats-strip.tight .stat { flex: 1 1 28%; }
 .backup-card > p { text-align: center; }

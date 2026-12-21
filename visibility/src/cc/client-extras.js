@@ -8,7 +8,7 @@
 // Honesty rules apply: anything we could not check says so, with the reason.
 
 import { json, readJson, HttpError, str } from '../http.js';
-import { CLIENT_TOOLKIT, MEETINGS } from '../config.js';
+import { CLIENT_TOOLKIT, CLIENT_NUMBERS, CLIENT_NUMBER_MAX, MEETINGS } from '../config.js';
 import { safeFetch, BlockedUrlError } from '../ssrf.js';
 import { mentions, monthOf } from './clients.js';
 import { readListing, compareListing, onSite } from './listing-check.js';
@@ -31,8 +31,10 @@ export const EXTRA_TABLES = [
   'CREATE TABLE IF NOT EXISTS client_gemini_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS client_login_links (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS client_sessions (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)',
+  // the client's own numbers for each month (migration 0031; CLIENT_NUMBERS in config.js)
+  'CREATE TABLE IF NOT EXISTS client_numbers (client_id INTEGER NOT NULL, month TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, user_id INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (client_id, month, key))',
 ];
-export const EXTRA_CLIENT_TABLES = ['client_speed', 'client_tasks', 'client_auto_tasks', 'client_extras', 'client_rechecks', 'client_login_links', 'client_sessions'];
+export const EXTRA_CLIENT_TABLES = ['client_speed', 'client_tasks', 'client_auto_tasks', 'client_extras', 'client_rechecks', 'client_login_links', 'client_sessions', 'client_numbers'];
 
 export const dayOf = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: MEETINGS.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
 
@@ -122,6 +124,22 @@ export async function askGemini(env, question, fetchImpl = fetch) {
   }
 }
 
+// ---------- the client's own numbers ----------
+// { '2026-12': { calls: 42, ... }, ... } for one client; only the numbers still listed in CLIENT_NUMBERS
+export async function numbersByMonth(env, clientId, months) {
+  const known = new Set(CLIENT_NUMBERS.map((n) => n.id));
+  const where = months?.length ? ` AND month IN (${months.map(() => '?').join(', ')})` : '';
+  const rows = (await env.DB.prepare(`SELECT month, key, value FROM client_numbers WHERE client_id = ?${where}`).bind(clientId, ...(months || [])).all()).results;
+  const out = {};
+  for (const r of rows) if (known.has(r.key)) (out[r.month] ||= {})[r.key] = r.value;
+  return out;
+}
+// for the monthly report: each number that has a value this month or the month before
+export async function numbersForReport(env, clientId, month, prev) {
+  const by = await numbersByMonth(env, clientId, [month, prev]);
+  return CLIENT_NUMBERS.map((n) => ({ id: n.id, label: n.label, now: by[month]?.[n.id] ?? null, prev: by[prev]?.[n.id] ?? null })).filter((n) => n.now != null || n.prev != null);
+}
+
 // ---------- what the client page adds (GET /clients/<id>) ----------
 export async function extrasDetail(env, c, sh) {
   const ex = await extrasRow(env, c.id);
@@ -134,6 +152,7 @@ export async function extrasDetail(env, c, sh) {
     gemini: { configured: geminiConfigured(env), usedToday: await geminiUsedToday(env, Date.now()), perDay: T.gemini.perDay },
     portal: { on: Boolean(ex.portal_on), lastSignIn: lastLogin || null, path: '/client', linkMinutes: T.portal.linkMinutes },
     listingHosts: T.listingHosts,
+    numbers: { fields: CLIENT_NUMBERS, max: CLIENT_NUMBER_MAX, values: await numbersByMonth(env, c.id) },
   };
 }
 
@@ -185,6 +204,32 @@ export async function handleClientExtras(req, env, me, c, sub, deps = {}, log = 
     await env.DB.prepare('UPDATE clients SET listings = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(listings), t, c.id).run();
     await log('client_listing_check', c.business, `${name}: ${result.status}`);
     return json({ ok: true, result: result.status, fields: result.fields, from: readFrom, listing: listings[k] });
+  }
+
+  // the client's own numbers for one month: a whole number saves it, an empty box removes it
+  if (sub === '/numbers' && m === 'PUT') {
+    const b = await readJson(req);
+    const month = String(b.month || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'Pick a month.');
+    if (month > monthOf(t)) throw new HttpError(400, 'That month has not started yet.');
+    const values = b.values && typeof b.values === 'object' ? b.values : {};
+    const set = [], clear = [], errors = {};
+    for (const n of CLIENT_NUMBERS) {
+      if (!(n.id in values)) continue;
+      const raw = values[n.id];
+      if (raw === '' || raw == null) { clear.push(n.id); continue; }
+      const v = typeof raw === 'number' ? raw : Number(String(raw).replace(/,/g, '').trim());
+      if (!Number.isInteger(v) || v < 0 || v > CLIENT_NUMBER_MAX) { errors[n.id] = 'Enter a whole number, or leave it empty.'; continue; }
+      set.push([n.id, v]);
+    }
+    if (Object.keys(errors).length) return json({ ok: false, error: 'Check the numbers marked below.', errors }, 400);
+    const stmts = [
+      ...set.map(([k, v]) => env.DB.prepare('INSERT INTO client_numbers (client_id, month, key, value, user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(client_id, month, key) DO UPDATE SET value = excluded.value, user_id = excluded.user_id, updated_at = excluded.updated_at').bind(c.id, month, k, v, me.id, t)),
+      ...clear.map((k) => env.DB.prepare('DELETE FROM client_numbers WHERE client_id = ? AND month = ? AND key = ?').bind(c.id, month, k)),
+    ];
+    if (stmts.length) await env.DB.batch(stmts);
+    await log('client_numbers_saved', c.business, `${month}: ${set.length} saved${clear.length ? `, ${clear.length} cleared` : ''}`);
+    return json({ ok: true, month, values: (await numbersByMonth(env, c.id, [month]))[month] || {} });
   }
 
   // speed and mobile check

@@ -214,6 +214,16 @@ export async function handleStripeWebhook(req, env, ctx) {
       await logEvent(env, 'stripe_failed', biz, `$${((o.amount_due || 0) / 100).toFixed(2)} payment failed`);
       alertLater(env, ctx, `⚠️ Payment failed: ${money(o.amount_due)} from **${clean(biz)}**. Stripe will retry; check Payouts.`);
     }
+  } else if (event.type === 'checkout.session.async_payment_failed') {
+    // A bank transfer (ACH) started at checkout and did not go through days later, for example the bank
+    // account was never verified. Cards never send this. Nothing was paid, so nothing is marked paid.
+    // The payment link is used up by then (it takes one checkout), so the client pays the open invoice instead.
+    const dealId = dealIdFrom(o);
+    if (dealId) {
+      const biz = await business(dealId);
+      await logEvent(env, 'stripe_failed', biz, 'the bank payment started at checkout did not go through');
+      alertLater(env, ctx, `⚠️ Bank payment did not go through: **${clean(biz)}**. Nothing was paid. The payment link only works once, so open this client in Stripe to see why, and send them the unpaid invoice from there.`);
+    }
   } else if (event.type === 'customer.subscription.deleted') {
     // the client's monthly plan ended (cancelled in Stripe, or unpaid): the Money tab stops counting it
     const sub = String(o.id || '');

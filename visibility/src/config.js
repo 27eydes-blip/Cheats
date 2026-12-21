@@ -520,6 +520,20 @@ export const LIMITS = {
   maxRedirects: 5,
 };
 
+// The client's own numbers (Dec 21 2026 gaps review): what the business itself counts, typed in by an owner
+// each month from the client's Google Business Profile or from the client. They open the monthly report,
+// because a business owner judges the work by calls and customers, not by our scores. Nothing here is
+// fetched or estimated: an empty box is simply left out of the report. Whole numbers only.
+export const CLIENT_NUMBERS = [
+  { id: 'calls', label: 'Phone calls from the Google listing', where: 'Google Business Profile > Performance > Calls' },
+  { id: 'site_clicks', label: 'Website clicks from the Google listing', where: 'Google Business Profile > Performance > Website clicks' },
+  { id: 'directions', label: 'Direction requests from the Google listing', where: 'Google Business Profile > Performance > Directions' },
+  { id: 'reviews_total', label: 'Google reviews (total so far)', where: 'The review count shown on the Google listing' },
+  { id: 'enquiries', label: 'New enquiries the business counted', where: 'Ask the client: calls, forms and messages from new customers' },
+  { id: 'from_ai', label: 'New customers who said an AI app sent them', where: 'Ask the client what new customers answer to "How did you hear about us?"' },
+];
+export const CLIENT_NUMBER_MAX = 10_000_000;
+
 // Client toolkit (owners only, /team > Clients): the free version. Tristan (2026-12-18): set up only what
 // is completely free to run, so AI answer tracking is "paste mode" (an owner asks each AI app in its normal
 // free app and pastes the answer; the server scores it), and nothing here calls a paid API.

@@ -17,7 +17,7 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-import { viewClients } from './clients.js?v=2026121904';
+import { viewClients } from './clients.js?v=2026122103';
 import { viewTax } from './tax.js?v=2026121903';
 import { viewFuture } from './future.js?v=2026121904';
 
@@ -1965,7 +1965,7 @@ const ACTIVITY = {
   meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', deal_deleted: 'Deleted deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
   availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received', billing_started: 'Started monthly billing',
-  terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup',
+  terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup', client_numbers_saved: 'Saved a client\u2019s own numbers',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
 };
 async function viewActivity(view, before) {

@@ -1408,6 +1408,13 @@ test('owner Discord alerts: bookings, new callers and payments post to #owners w
     await settle();
     assert.match(posts.at(-1).content, /^↩️ Refund in Stripe: \$500\.00\./);
     assert.doesNotMatch(posts.at(-1).content, /dana/);
+    // a bank transfer started at checkout that fails days later: an alert and a log line, and nothing is marked paid
+    const paidBefore = await env.DB.prepare('SELECT COUNT(*) n FROM stripe_invoices').first('n');
+    assert.equal((await hook('evt_c', 'checkout.session.async_payment_failed', { id: 'cs_c', metadata: { deal_id: String(deal.dealId) }, customer_details: { email: 'dana@acme.example' } })).status, 200);
+    await settle();
+    assert.equal(posts.at(-1).content, '⚠️ Bank payment did not go through: **Acme Plumbing, LLC**. Nothing was paid. The payment link only works once, so open this client in Stripe to see why, and send them the unpaid invoice from there.');
+    assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM stripe_invoices').first('n'), paidBefore);
+    assert.equal(await env.DB.prepare("SELECT detail FROM activity_log WHERE action = 'stripe_failed' ORDER BY id DESC LIMIT 1").first('detail'), 'the bank payment started at checkout did not go through');
 
     // Discord down: the action still succeeds
     globalThis.fetch = async (url, init) => (String(url).startsWith('https://discord.com/') ? new Response('no', { status: 500 }) : realFetch(url, init));

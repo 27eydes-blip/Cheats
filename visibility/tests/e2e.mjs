@@ -759,6 +759,29 @@ try {
   await admin.click('.client-tabs a:has-text("Settings")');
   await admin.waitForSelector('text=Client login is on');
   await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-settings.png', fullPage: true });
+  // Report: the client's own numbers are typed in for the picked month and open the report
+  await admin.click('.client-tabs a:has-text("Report")');
+  await admin.waitForSelector('#client-numbers #num-calls');
+  await admin.selectOption('.client-body select[aria-label="Report month"]', { index: 1 }); // this month
+  await admin.fill('#num-calls', 'lots');
+  await admin.click('#client-numbers button[type=submit]');
+  await admin.waitForSelector('#client-numbers .form-status.error');
+  await admin.fill('#num-calls', '42'); await admin.fill('#num-enquiries', '9');
+  await admin.click('#client-numbers button[type=submit]');
+  await admin.waitForSelector('#client-numbers .form-status.ok');
+  assert.match(await admin.textContent('#client-numbers .form-status'), /^Saved for [A-Z][a-z]+ \d{4}\./);
+  assert.equal(await admin.inputValue('#num-calls'), '42');
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-report.png', fullPage: true });
+  {
+    const made = await admin.evaluate(async () => { const id = location.hash.match(/clients\/(\d+)/)[1]; const mo = document.querySelector('.client-body select[aria-label="Report month"]').value; const r = await fetch(`/api/cc/clients/${id}/report`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ month: mo }) }); return r.json(); });
+    const rp = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await rp.goto(url + made.url);
+    assert.match(await rp.textContent('main'), /Your numbers/);
+    assert.match(await rp.textContent('main'), /Phone calls from the Google listing\s*42/);
+    assert.ok(await rp.evaluate(() => document.documentElement.scrollWidth <= 390), 'the report with its numbers table fits a phone');
+    await rp.waitForTimeout(600); await rp.screenshot({ path: out + 'client-report-numbers-phone.png', fullPage: true });
+    await rp.close();
+  }
   await admin.click('.client-tabs a:has-text("Overview")');
   await admin.waitForSelector('.todo');
   assert.match(await admin.textContent('#view'), /Paste this month's AI answers \(1 of 30 done\)/);
