@@ -1,4 +1,4 @@
-// Leaderboard, streaks and the payout split. Pure functions over rows, so they are easy to test.
+// Leaderboard and streaks. Pure functions over rows, so they are easy to test.
 
 import { CALLER_GOALS, MEETINGS } from '../config.js';
 import { dayKey, localDate, zonedToUtc } from './calendar.js';

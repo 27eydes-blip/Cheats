@@ -7,7 +7,8 @@ import { hashPassword } from '../src/cc/auth.js';
 import { idleDays, approvedEmail, firstCallsEmail } from '../src/cc/api.js';
 import { homeData } from '../src/cc/home.js';
 import { makeD1, acceptTerms } from './d1shim.js';
-import { BRAND, CALLER_TERMS, CALLER_RULES } from '../src/config.js';
+import { readFileSync } from 'node:fs';
+import { BRAND, CALLER_TERMS, CALLER_RULES, CALLER_GOALS, MEETINGS } from '../src/config.js';
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };
@@ -367,4 +368,42 @@ test('owners\' Home: a W-9 on file, an owner without saved hours, wrong numbers 
   assert.ok(Array.isArray(later.actions.noCallsYet));
   assert.ok(later.actions.noCallsYet.every((u) => u.days >= CALLER_RULES.firstCallDays));
   assert.ok(later.actions.noCallsYet.some((u) => u.name === 'Bo Caller'), 'nine days after the rule began, a caller who never called is listed');
+});
+
+// The training pages are in a repository anyone can read, and a new caller is pointed at the onboarding
+// page. Dec 21 2026 gaps review: it still said callers offer a free check, named the owners, and printed an
+// old draft split of every deal between a caller and the two owners.
+test('the caller onboarding page and the other documents match the rules callers work under', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const on = read('../docs/onboarding.md');
+  // the numbers on the page are the ones in config
+  assert.ok(on.includes(`${CALLER_GOALS.dailyCalls} calls a day, ${CALLER_GOALS.dailyConversations} conversations a day, ${CALLER_GOALS.weeklyMeetings} meetings booked a week`), 'goals');
+  assert.ok(on.includes(`first ${CALLER_RULES.firstCallDays} days`), 'the first-week rule');
+  assert.ok(on.includes(`at least ${MEETINGS.minNoticeHours} hours' notice`), 'the notice period');
+  assert.ok(on.includes(`free ${MEETINGS.lengthMin}-minute video call with our team`), 'what the caller asks for');
+  // a caller never sees a rate, a range, a price or the owners' pay, and never names the owners
+  assert.doesNotMatch(on, /\d ?%|percent/i, 'no rates: each caller sees their own on Home');
+  assert.doesNotMatch(on, /\$ ?\d/, 'no prices');
+  assert.doesNotMatch(on, /\bSam\b|Tristan|Eyde|Kerr/, 'no owner names');
+  assert.match(on, /commission only/);
+  assert.match(on, /Your rate is on your Home page/);
+  // callers do not run or offer the free check, and never say they checked a website
+  assert.doesNotMatch(on, /offer a free check|read the free check/i);
+  assert.match(on, /Callers don't run the free check/);
+  assert.match(on, /Never leave your own cell number/);
+  assert.match(on, /not legal advice/);
+
+  // every document: the old split, the old branch and "nothing is live" are gone, and no long dashes
+  for (const f of ['../docs/onboarding.md', '../docs/fulfillment-playbook.md', '../docs/call-script.md', '../docs/objections.md', '../README.md', '../TRISTAN-START-HERE.md', '../CLAUDE.md']) {
+    const t = read(f);
+    assert.doesNotMatch(t, /PAYOUT_SPLIT|payout split|30% auditor|20% caller/i, `${f}: the old draft split`);
+    assert.doesNotMatch(t, /gleyde-visibility-phase-1|Nothing is live yet/, `${f}: the site is live and main is the branch`);
+    assert.doesNotMatch(t, /[\u2014\u2015]/, `${f}: no long dashes`);
+    assert.doesNotMatch(t, /[\w.+-]+@(gmail|yahoo|outlook|hotmail|icloud)\.com/i, `${f}: no personal email addresses in a public repository`);
+  }
+  // the work playbook sends people to the one list of what each plan includes instead of repeating it
+  const play = read('../docs/fulfillment-playbook.md');
+  assert.match(play, /`PACKAGES` in `src\/config\.js`/);
+  assert.doesNotMatch(play, /Growth adds|Domination adds/, 'plan scope lives in config only');
+  assert.match(play, /Nothing runs on a timer/);
 });

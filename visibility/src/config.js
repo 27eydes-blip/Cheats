@@ -1,5 +1,5 @@
 // Gleyde Marketing: every business value you may want to change lives here.
-// Prices, payout split, calling hours, meeting length, goals. Nothing in the HTML hardcodes these.
+// Prices, caller commission, calling hours, meeting length, goals. Nothing in the HTML hardcodes these.
 // Edit, commit, deploy. (Secrets never go here: see README "Environment variables".)
 
 // The team's Discord. The invite is sent only to signed-in Command Center users (never in the public pages).
@@ -118,8 +118,6 @@ export function newYearLine(now = Date.now()) {
   return `${NEW_YEAR_RATE.name}: plans from $${from.toLocaleString('en-US')} a month if you sign by ${NEW_YEAR_RATE.endsLabel} (${left}), and you keep that rate for as long as you stay with us.`;
 }
 
-// Phase 3: payout split per closed deal, in percent of the deal amount entered by an admin.
-// DRAFT: pending the written agreement between the partners. Must add up to 100.
 // Caller commission (Tristan, Dec 2026). The caller who booked the meeting earns setupPct of the
 // setup fee and monthlyPct of each of the client's first `months` monthly payments. Each part is
 // owed once the client's matching payment comes in. Owners can set other rates for one caller on

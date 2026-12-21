@@ -138,7 +138,7 @@ export async function homeData(env, me, now = Date.now()) {
   // Wrong numbers: when a lot of logged calls reach one, the lead list needs a phone check before callers get it.
   const wrong = (await env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN outcome = 'wrong_number' THEN 1 ELSE 0 END), 0) w FROM calls").first()) || { n: 0, w: 0 };
   const wrongPct = wrong.n ? Math.round((100 * wrong.w) / wrong.n) : 0;
-  // the newest backup an owner downloaded (Owner > Team), for the "keep a copy outside Cloudflare" reminder
+  // the newest backup an owner downloaded (Owner > Overview), for the "keep a copy outside Cloudflare" reminder
   const lastBackup = await lastBackupAt(env);
   return {
     role: 'admin',

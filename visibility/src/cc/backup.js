@@ -1,5 +1,5 @@
 // The owners' backup (Dec 21 2026 gaps review: the only copy of the business's records was the Cloudflare
-// database itself). An owner presses "Download backup" on Owner > Team and gets one JSON file with every
+// database itself). An owner presses "Download backup" on Owner > Overview and gets one JSON file with every
 // business table, to keep somewhere private outside Cloudflare. It is a copy to read, or to rebuild from by
 // hand if the database is ever lost; it is not a one-press restore.
 //

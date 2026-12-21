@@ -9,8 +9,9 @@ This folder contains:
 | Public site | `public/`, `src/worker.js` | Landing page, a free AI Visibility Check, a contact form, a privacy page, `llms.txt` and a sitemap |
 | Audit engine | `src/audit/`, `src/ssrf.js` | 32 real checks across crawlability, structured data, content, NAP (name, address, phone) and trust, behind an SSRF guard |
 | Shareable report | `src/report.js`, `src/pdf.js`, `public/report.css` | `/r/<token>` (printable HTML) and `/r/<token>.pdf`: score, top 5 problems, quick wins, a step-by-step fix plan and the three packages |
-| Command Center | `public/cc/`, `src/cc/` | `/team/`, private and login-required. Has a home dashboard (caller day or team overview), a caller screen, leads list, shared calendar and booking, leaderboard, compliance, draft payouts and team management |
-| Training pack | `docs/` | `call-script.md`, `objections.md`, `onboarding.md`, `fulfillment-playbook.md` |
+| Command Center | `public/cc/`, `src/cc/` | `/team/`, private and login-required. Has a home dashboard (caller day or team overview), a caller screen, leads list, shared calendar and booking, leaderboard, compliance, and for owners only: clients, money, payouts, tax, team management, a visitor count and a backup download |
+| Client portal | `public/portal/`, `src/cc/` | `/client/`, a client's own sign-in: progress, work done, what is next and their monthly reports |
+| Training pack | `docs/` | `call-script.md` and `objections.md` (written from `src/cc/script.js` by `node scripts/call-script-docs.mjs`), `onboarding.md`, `fulfillment-playbook.md` |
 
 Stack: one Cloudflare Worker with static assets plus D1 (SQLite), the same pattern as `hunt/` in this repo. The front end is plain HTML, CSS and ES modules with no framework. A small esbuild step bundles and hashes it into `public/build/` (see Public site design). Three.js is bundled into the gem's Web Worker; there are no runtime dependencies from a CDN.
 
@@ -28,7 +29,7 @@ The page's JavaScript and CSS live in `web/` and are built into `public/build/` 
 - `web/site.css` (everything below the fold) loads without blocking the first paint (`media="print"` until `app.js` switches it on, with a `<noscript>` copy).
 - The JavaScript is split. `app.js` (nav, forms, about 5 KB compressed) loads first. Then `fx.js` (effects), `scan.js` (the check takeover), `gem/client.js` and the gem's Web Worker load only when needed. `vitals.js` loads on localhost only.
 - `npm run gem:still` (`scripts/gem-still.mjs`) renders the gem's static image with the same Three.js code in headless Chromium and saves it as WebP in `web/img/`. Run it, then `npm run build`, after changing `web/gem/core.js`.
-- Cloudflare serves everything over its CDN with Brotli and HTTP/3. Both are on for the gleyde.com zone.
+- Cloudflare serves everything over its CDN with Brotli and HTTP/3. Both are on for the gleydemarketing.com zone.
 
 | Source | Loads | What it does |
 |---|---|---|
@@ -103,11 +104,19 @@ To see Core Web Vitals in the console, run the site on `localhost` or `127.0.0.1
 Everything you are likely to change is in **`src/config.js`**:
 
 - `PACKAGES`: names, setup and monthly prices, and what each tier includes. Reports and the PDF read prices from here.
-- `PAYOUT_SPLIT`: the **draft** split (30% auditor, 20% caller, 25% Sam, 25% Tristan). It must add up to 100. It is labelled as a draft everywhere it appears.
+- `NEW_YEAR_RATE`: the lower monthly prices for clients who sign by its end date. The site, reports and new deals go back to the full price on their own after that date.
+- `CALLER_COMMISSION`: what the caller who booked the meeting earns from a client's setup fee and first monthly payments. Owners can set other rates for one caller on the Team page, and a deal keeps the rates it was recorded with. A caller only ever sees their own rate.
+- `OWNER_MONEY`: the owners-only Money tab (owner pay, the estimated card fee, expense categories).
+- `CALLER_TERMS`: the points every caller ticks "I agree" to. Change `version` when a point changes and everyone is asked again at their next sign-in.
+- `CALLER_RULES`: the first-week rule (a first call within so many days of approval). Nothing happens on its own: owners get a list, a reminder button and a link to pause the account.
+- `LEAD_AUTOFILL`: the niches (recommended or on hold), how many businesses each caller holds, and which states are handed out to callers.
 - `MEETINGS`: team time zone, meeting length, booking window and notice period.
+- `REMINDERS`: the reminder emails before a booked meeting, including the morning note to the caller who booked it (`bookerMorningHour: null` turns that one off).
 - `CALLER_GOALS`: daily call and conversation goals, weekly meeting goal and the lead lock time.
 - `CALLING_HOURS`: the default calling window (8 a.m. to 9 p.m. local) and the per-state overrides (**draft, confirm with counsel**).
 - `LIMITS`: rate limits and fetch limits for the audit.
+- `TRAFFIC`: the site's own visitor count (see Visitor counting).
+- `CLIENT_NUMBERS`: the client's own numbers an owner types in each month (calls, website clicks, direction requests, reviews, enquiries, customers who said an AI app sent them); they open the monthly report. Nothing is fetched or estimated.
 - `BRAND`: names and the contact email (info@gleydetechnologies.com).
 
 ## Run it locally
@@ -128,7 +137,7 @@ npm run dev                             # http://127.0.0.1:8788
 ### Tests
 
 ```bash
-npm test        # 47 unit and integration tests: audit checks, SSRF guard, report/PDF, worker, Command Center
+npm test        # unit and integration tests: audit checks, SSRF guard, report/PDF, worker, Command Center, clients, Stripe
 npm run e2e     # Playwright: public site, free check, report, PDF, contact, caller flow, compliance, admin flow
 ```
 
@@ -148,14 +157,14 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 |---|---|---|---|
 | `SITE_URL` | var | yes | Public origin used in report links, emails and invites, e.g. `https://gleydemarketing.com` |
 | `RESEND_API_KEY` | secret | for email | Sends contact-form, new-lead and meeting emails through [Resend](https://resend.com). Without it, everything is still saved in D1 and shown in Command Center → Messages. |
-| `EMAIL_FROM` | var | for email | The sender, e.g. `Gleyde Marketing <hello@gleyde.com>`. The domain must be verified in Resend. |
+| `EMAIL_FROM` | var | for email | The sender, e.g. `Gleyde Marketing <hello@example.com>`. The domain must be verified in Resend. |
 | `IP_HASH_SALT` | secret | recommended | A salt for hashing IPs in the rate-limit table. Use any long random string. |
 | `GOOGLE_PLACES_API_KEY` | secret | optional | Enables the Google Business Profile checks (rating, review count, NAP match). Without it, those checks show "Not run" with a reason. |
 | `PAGESPEED_API_KEY` | secret | optional | Enables the PageSpeed Insights check and the client toolkit's speed and mobile check. Without it, that check shows "Not run". |
 | `GEMINI_API_KEY` | secret | optional | Client toolkit: asks Gemini the AI questions automatically through Google's **free tier**. Make the key in Google AI Studio on a Google Cloud project with **no billing account**, so Google can never charge (it refuses after its free daily limit). Without it, Gemini answers are pasted by hand. |
 | `LEADS_SYNC_TOKEN` | secret | optional | Only for running the leads pull by hand from your own computer (32+ random characters). The monthly GitHub job does not need it: it signs in with GitHub's OIDC token, which the Worker checks against `LEAD_AUTOFILL.github`. |
 | `MEETING_VIDEO_URL` | var | optional | A fixed video room (Zoom or Google Meet) for every meeting. Without it, each meeting gets its own Jitsi Meet link. |
-| `DISCORD_OWNERS_WEBHOOK` | secret | optional | Webhook URL of the private #owners channel in the team Discord (#owners > Edit Channel > Integrations > Webhooks > New Webhook > Copy URL). Posts an alert when a meeting is booked, someone runs the free check, a Stripe payment comes in, fails or is refunded, or a new caller signs up. Alerts carry only the business name, city, time, amount and a caller's first name; emails and phone numbers are blanked out. Code: `src/discord.js`. |
+| `DISCORD_OWNERS_WEBHOOK` | secret | optional | Webhook URL of the private #owners channel in the team Discord (#owners > Edit Channel > Integrations > Webhooks > New Webhook > Copy URL). Posts an alert when a meeting is booked, someone runs the free check, a Stripe payment comes in, fails or is refunded, a new caller signs up, or the site hits an error (at most one alert per kind of error every 30 minutes). Alerts carry only the business name, city, time, amount and a caller's first name; emails and phone numbers are blanked out. Code: `src/discord.js`. |
 | `STRIPE_SECRET_KEY` | secret | for Stripe | A Stripe **restricted** key with write access to Prices, Payment Links and Subscriptions only. Used to make one payment link per closed deal and to start monthly billing. |
 | `STRIPE_WEBHOOK_SECRET` | secret | for Stripe | The signing secret (`whsec_...`) of the webhook endpoint `https://gleydemarketing.com/api/stripe/webhook`. |
 | `GOOGLE_CLIENT_ID` | secret | for per-meeting Google Meet | OAuth client ID from Google Cloud (see "Google Meet for booked meetings"). |
@@ -177,10 +186,12 @@ Owners make a payment link for each closed deal on **Payouts**. At checkout the 
 
 Setup (once, in the Stripe dashboard):
 1. Developers > API keys > Create restricted key. Give it **Write** on Prices, Payment Links and Subscriptions and nothing else. Save it with `npx wrangler secret put STRIPE_SECRET_KEY`.
-2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `customer.subscription.deleted` (the last one lets the Money tab stop counting a cancelled plan). Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
+2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `checkout.session.async_payment_failed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `customer.subscription.deleted` (the last one lets the Money tab stop counting a cancelled plan). Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
 3. Try it in test mode first (test keys and a test webhook), with card 4242 4242 4242 4242.
 
-Refunds and failed payments only show in the Activity log: undo a client payment by hand on Payouts if needed.
+Refunds and failed payments show in the Activity log and as an alert in the owners' Discord channel: undo a client payment by hand on Payouts if needed.
+
+**Bank payments (ACH).** To let clients pay from a bank account (a lower fee than a card), turn on "ACH Direct Debit" in Stripe's payment method settings. A bank payment takes a few business days to clear, and nothing is marked paid until Stripe reports `invoice.paid`. If the bank payment fails after checkout, Stripe sends `checkout.session.async_payment_failed`: the owners get an alert, and because a payment link only works once, the next step is to open the client in Stripe and send them the unpaid invoice from there.
 
 **Delete deal** (Payouts, owners only): for a deal recorded by mistake or a test deal. Tick the box and type the business name. It removes the deal, its commission rows, terms and Stripe records, turns its Stripe payment link off, and puts the lead back to Meeting Held. It is refused while any of its commission is marked paid to the caller (undo that first). A subscription the client already started keeps running: cancel it in Stripe.
 
@@ -189,12 +200,30 @@ Refunds and failed payments only show in the Activity log: undo a client payment
 Callers never import lists. Each niche in `LEAD_AUTOFILL` (`src/config.js`) maps to Overture Maps categories (free open map data, [overturemaps.org](https://overturemaps.org); licenses CDLA Permissive 2.0, Apache 2.0 and CC0, which allow storing and business use with credit).
 
 1. **The pull.** `.github/workflows/visibility-leads.yml` runs every day, on the 3rd of each month (a full check after Overture's monthly release), when the workflow or pull script changes on main, or by hand from the Actions tab. It signs in to the Worker with GitHub's own OIDC token (only this repo's workflow on `main` is accepted), so there is no secret to set. `scripts/overture-leads.py` reads the newest Overture release and keeps complete, open businesses (name, phone, website, city, state) anywhere in `LEAD_AUTOFILL.area` (the whole US, about 1.2 million) whose category belongs to a niche, one per phone number. It sends only new or changed ones (it compares fingerprints with what the pool holds) and removes ones the pull no longer lists, unless they already became leads. They wait in the `lead_pool` table.
-   - **Free plan limits.** Cloudflare's free plan gives D1 100,000 row writes and 5 million row reads a day and 500 MB per database. So the job touches at most `LEAD_AUTOFILL.maxPerDay` businesses a UTC day (15,000, nearest first; the Worker keeps the count, and the workflow is scheduled four times a day because GitHub sometimes skips a scheduled run), and it stops once the database passes `maxDbMB`. Daily runs reuse the pool list the last run saved (GitHub Actions cache) instead of reading the whole pool; the run on the 3rd reads it again and recounts. Filling the whole US takes about 80 days (Michigan in 3). On Workers Paid, raise `maxPerDay` to load it in one run.
+   - **Staying inside the plan.** The account is on Workers Paid, which includes 50 million D1 row writes a month. The job stays under half of that: it touches at most `LEAD_AUTOFILL.maxPerDay` businesses a UTC day (nearest first; the Worker keeps the count, and the workflow is scheduled four times a day because GitHub sometimes skips a scheduled run), writes at most `maxWritesPerDay` rows a day, and stops once the database passes `maxDbMB`. Once the pool holds `poolCap` businesses the job stops for good: it no longer reads Overture or adds, changes or removes anything. Daily runs reuse the pool list the last run saved (GitHub Actions cache) instead of reading the whole pool; the run on the 3rd reads it again and recounts.
    - **Counts.** "Businesses waiting" comes from `lead_pool_stats`, kept current by the sync and the top-up, so owner pages never count a million rows.
-2. **Daily top-up.** The Worker's cron (`triggers` in `wrangler.jsonc`, 8 AM Detroit) gives every active caller whose niche matches a `LEAD_AUTOFILL` name up to `perCaller` "New" leads, nearest to `LEAD_AUTOFILL.area.home` (Detroit) first: in rings of `ringMiles`, best listings first inside each ring. It also runs when an admin sets a niche and whenever a caller opens Leads or Start calling, so a busy caller never runs dry.
+2. **Daily top-up.** The Worker's cron (`triggers` in `wrangler.jsonc`, 8 AM Detroit) gives every active caller whose niche matches a `LEAD_AUTOFILL` name up to `perCaller` "New" leads, nearest to `LEAD_AUTOFILL.area.home` (Detroit) first: in rings of `ringMiles`, best listings first inside each ring. It also runs when an admin sets a niche, after every call a caller logs and whenever a caller opens Leads or Start calling, so a busy caller never runs dry.
+   - **Only some states reach callers.** `LEAD_AUTOFILL.handOutStates` lists the states whose businesses are handed out (Michigan and nearby states until the other states' calling rules have been checked). The pool still holds the whole country.
+   - **Niches on hold.** A niche with a `hold` line cannot be picked and hands out nothing (set where the listed phone is often a personal cell). Niches marked `recommended` are shown first.
 3. **Never called twice.** The top-up skips numbers on the do-not-call list and any number already in the leads table (any status, any caller), and a pool business is only ever handed out once.
 
 Try a pull without sending anything: `node scripts/autofill-config.mjs > /tmp/a.json && python3 scripts/overture-leads.py /tmp/a.json --dry-run` (needs `pip install pyarrow`).
+
+## Visitor counting
+
+The site counts its own visitors (`src/traffic.js`, settings in `TRAFFIC`). There are no cookies and no outside script, and nothing is put in the visitor's browser.
+
+- **What is counted.** One view when a person opens a public page. Known crawlers and other programs, and anyone signed in to `/team`, are left out. Reports opened from a link are counted together, never one by one.
+- **What is kept.** One row per day, page and source, with two numbers: views and visitors. To count a person once a day, a one-way hash of the day, the connection and the browser type is kept until the next day's cleanup. The IP address itself is never stored.
+- **Where a visitor came from** is a tag on the link (`?utm_source=` or `?src=`), or else the site that linked here.
+- **Where owners see it.** Owner > Overview.
+- The privacy notice (`public/privacy/index.html`) describes exactly this. Change the notice whenever this changes.
+
+## Backups, alerts and the uptime check
+
+- **Backup.** Owner > Overview > **Download backup** gives an owner one JSON file with every business table, to keep somewhere private outside Cloudflare (`src/cc/backup.js`). Nothing that signs someone in is in the file (password hashes, sessions, sign-in links, the Google connection), and neither is the pool of businesses not handed out yet. It is a copy to read or rebuild from by hand, not a one-press restore. The owners' Home page reminds them when the last download is more than a week old.
+- **Error alerts.** When a request fails on our side, a timed job fails, or the database's daily write limit is reached, the owners' Discord channel gets one alert per kind at most every 30 minutes (`src/discord.js`, needs `DISCORD_OWNERS_WEBHOOK`).
+- **Uptime check.** `.github/workflows/visibility-uptime.yml` loads the home page, the team app and `/api/health?deep=1` (which also asks the database) every 15 minutes from outside Cloudflare (`scripts/uptime-check.mjs`). Discord is told once when the site goes down and once when it is back. For that, add `DISCORD_OWNERS_WEBHOOK` as a GitHub Actions secret (Settings > Secrets and variables > Actions); without it the only alarm is GitHub's own email about the failed run. The runs are free while this repository is public. If it is made private, change the schedule to hourly or use a free outside monitor.
 
 ## Deploy to Cloudflare
 
@@ -218,7 +247,7 @@ Then:
 3. **Callers.** Admins add callers under Team. Each caller gets a temporary password.
 4. **Search engines.** Submit `sitemap.xml` in Google Search Console and Bing Webmaster Tools.
 
-The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and parses them, which can exceed the Free plan's 10 ms CPU limit on large sites. CI (`.github/workflows/visibility.yml`) runs the unit tests, the e2e suite and a deploy dry run on every change to `visibility/`.
+The account is on the Workers **Paid** plan. A full audit fetches up to 8 pages and parses them, which can exceed the Free plan's 10 ms CPU limit on large sites. Merging into `main` deploys the Worker (Cloudflare Workers Builds). CI (`.github/workflows/visibility.yml`) runs the unit tests, the e2e suite and a deploy dry run on every change to `visibility/`.
 
 ## Security
 
@@ -264,11 +293,14 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
 - Every check is pass, warn, fail or **Not run**, with the reason it could not run. No result is invented.
 - The landing page, FAQ, reports, call script and training docs never promise rankings or AI mentions.
 - The caller screen only offers "Say this" lines taken from the real check results.
-- Payout figures are labelled draft everywhere until the written partner agreement exists.
+- A caller sees only their own commission rate and what they have earned, never another caller's pay, the owners' pay or the range rates are set from.
+- The example on the home page is a made-up business with sample numbers, and says so. Its scores are what the real check gives the made-up website (`scripts/example-site.mjs`), and `node scripts/example-shots.mjs` remakes the pictures.
+- The client's own numbers in a monthly report are typed in by an owner from the client's Google listing or from the client. Nothing is estimated, and an empty box is left out.
 
 ## Known limits and things to review
 
-- **Live audits were not run from the build sandbox** because its network blocks outside sites and DNS-over-HTTPS. Every check is tested against fixture sites. Run a few real audits after deploying.
+- **The tests never touch the internet.** Every check is tested against fixture sites, because the build sandbox blocks outside sites and DNS-over-HTTPS. After a change to a check, run it on a few real websites from `/team`.
 - **Google Places data** comes with Google's caching and display terms. Review them before you store or show Places data beyond the audit.
-- **Calling hours and the per-state overrides** are a starting point, not legal advice. Have counsel confirm them, along with DNC registry scrubbing and any state registration you need. The internal DNC list does **not** replace the National Do Not Call Registry.
-- **The domain** `gleydemarketing.com` is an assumption. Change it in the places listed under Deploy.
+- **Calling hours and the per-state overrides** are a starting point, not legal advice. Have counsel confirm them, along with DNC registry scrubbing and any state registration you need. The internal DNC list does **not** replace the National Do Not Call Registry. Until that review, callers are only given businesses in `LEAD_AUTOFILL.handOutStates`, and the niches where the listed phone is often a personal cell are on hold.
+- **The caller terms and the privacy notice** were written in plain words and have not been reviewed by a lawyer.
+- **This repository is public.** Never commit a personal email address, a phone number, a client's details or a secret. The team chat invite (`TEAM_CHAT`) and the meeting room (`MEETING_VIDEO_URL`) are in the code, so replace both if the repository is made private.
