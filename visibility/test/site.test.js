@@ -242,6 +242,45 @@ test('the free check section links to our own report', () => {
   assert.match(check, /our own website/);
 });
 
+// Dec 21 2026 gaps review: the "What you see" example used to carry our own name with sample numbers, a few
+// lines above a link to our real report with a different score. It now shows a made-up business. The
+// pictures come from scripts/example-shots.mjs, and the website scores in them are what the real check
+// gives the made-up site in scripts/example-site.mjs.
+const webpSize = (buf) => {
+  const kind = buf.toString('latin1', 12, 16);
+  if (kind === 'VP8 ') return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff];
+  if (kind === 'VP8L') { const b = buf.readUInt32LE(21); return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1]; }
+  if (kind === 'VP8X') return [buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1];
+  throw new Error(`not a WebP picture: ${kind}`);
+};
+test('the home page example is a made-up business, and its numbers are what the real check gives it', async () => {
+  const ex = html.slice(html.indexOf('id="example"'), html.indexOf('id="check"'));
+  const said = ex.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(said, /This example uses a made-up business with sample numbers/);
+  assert.match(said, /Example: a made-up business with sample numbers, September to December\. These are not real results\./);
+  assert.doesNotMatch(ex, /our own name|naming us|Gleyde Marketing/, 'the example never carries our own name');
+  // every picture is there, at the size the page says (so nothing jumps while it loads), and described as an example
+  const imgs = [...ex.matchAll(/<img src="\/examples\/([\w-]+\.webp)" width="(\d+)" height="(\d+)"[^>]*alt="([^"]+)"/g)];
+  assert.deepEqual(imgs.map((m) => m[1]).sort(), ['example-after.webp', 'example-before.webp', 'example-progress.webp', 'example-report.webp']);
+  for (const [, file, w, h, alt] of imgs) {
+    assert.deepEqual(webpSize(readFileSync(new URL(`examples/${file}`, pub))), [Number(w), Number(h)], `${file} is ${w} by ${h}`);
+    assert.match(alt, /example/i, `${file} is described as an example`);
+  }
+  // the scores on the page are the ones the real check gives the made-up site at its first and last stage
+  const { auditStage, STAGES, NAME } = await import('../scripts/example-site.mjs');
+  assert.match(NAME, /^Example /, 'the made-up business is named as an example');
+  const first = await auditStage(STAGES[0]), last = await auditStage(STAGES.at(-1)); // the first stage answers slowly on purpose (about 1.3 s)
+  const count = (label) => { const m = ex.match(new RegExp(`<span class="sc-k">${label}</span><span class="sc-v"><b data-count-from="(\\d+)" data-count-to="(\\d+)">(\\d+)</b>`)); assert.ok(m, `${label} tile`); return m.slice(1).map(Number); };
+  const hint = 'Run node scripts/example-shots.mjs and update the numbers in public/index.html (#example).';
+  assert.deepEqual(count('Website score'), [first.score, last.score, last.score], hint);
+  assert.deepEqual(count('Speed on phones'), [STAGES[0].psi, STAGES.at(-1).psi, STAGES.at(-1).psi], hint);
+  assert.match(ex, new RegExp(`Before<small>September · ${first.score}</small>`), hint);
+  assert.match(ex, new RegExp(`After<small>December · ${last.score}</small>`), hint);
+  assert.match(ex, new RegExp(`${last.score} out of 100, rated ${grade(last.score).label}`), hint);
+  assert.match(ex, new RegExp(`${first.score} out of 100, rated ${grade(first.score).label}`), hint);
+  assert.equal(last.findings.filter((f) => f.status === 'warn' || f.status === 'fail').length, 2, 'the picture says 2 problems are left');
+});
+
 // Tristan (Dec 19 2026): "confirm or submit buttons on everything that does something". On /team, a
 // button, tick box or drop-down that saves the moment it is pressed asks first in the #ask box (cc.js
 // ask()). The browser's own confirm() pop-up is not used any more: it looks different on every phone.
