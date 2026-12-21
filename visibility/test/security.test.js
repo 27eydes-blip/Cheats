@@ -66,6 +66,15 @@ test('sign in: wrong passwords for one account pause it, from any number of conn
   assert.equal((await login('nobody@example.org', 'x', '203.0.113.252')).status, 429);
 });
 
+test('sign in: tries from one connection are limited, whatever account they name', async () => {
+  const { login } = await team();
+  for (let i = 0; i < LIMITS.loginPerIpPer15Min; i++) assert.equal((await login(`nobody${i}@example.org`, 'x', '203.0.113.40')).status, 401);
+  const stopped = await login('alex@gleyde.test', PW, '203.0.113.40');
+  assert.equal(stopped.status, 429, 'even the right password for a real account waits');
+  assert.match((await stopped.json()).error, /Too many requests/);
+  assert.equal((await login('alex@gleyde.test', PW, '203.0.113.41')).status, 200, 'another connection is not affected');
+});
+
 test('change password: guesses at the current password are limited', async () => {
   const { env, cookieFor } = await team();
   const cookie = await cookieFor('alex@gleyde.test');

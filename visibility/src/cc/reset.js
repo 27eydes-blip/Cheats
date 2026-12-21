@@ -3,10 +3,11 @@
 //   An active account gets an emailed link that works once, for 1 hour. The token is stored only as a
 //   SHA-256 hash.
 // - POST /reset sets the new password from that link, signs the person out everywhere, clears any
-//   "change your temporary password" flag and uses up every reset link for the account.
+//   "change your temporary password" flag and uses up every reset link for the account. It does not
+//   touch 2-step sign-in: an owner who has it on still needs a code to sign in with the new password.
 
 import { json, readJson, HttpError, str, EMAIL_RE, enforce, sha256, randomToken } from '../http.js';
-import { hashPassword, passwordProblem } from './auth.js';
+import { hashPassword, passwordProblem, clearSignInPauses } from './auth.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { LIMITS } from '../config.js';
 import { siteUrl } from '../public.js';
@@ -44,7 +45,7 @@ export async function resetPassword(req, env, logActivity) {
   if (b.confirm !== undefined && b.confirm !== b.password) throw new HttpError(400, 'The two passwords do not match.');
   const prob = passwordProblem(b.password);
   if (prob) throw new HttpError(400, prob);
-  const row = await env.DB.prepare('SELECT r.user_id, u.name FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires > ? AND u.active = 1')
+  const row = await env.DB.prepare('SELECT r.user_id, u.name, u.email FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires > ? AND u.active = 1')
     .bind(await sha256(token), Date.now()).first();
   if (!row) throw new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
   const h = await hashPassword(b.password);
@@ -53,6 +54,9 @@ export async function resetPassword(req, env, logActivity) {
     env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(row.user_id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id),
   ]);
+  // a pause after wrong passwords ends here: the old password is gone. So does a pause after wrong 2-step
+  // codes, once a day (auth.js says why not every time)
+  await clearSignInPauses(env, row.email, { byEmailLink: true });
   await logActivity(env, row.user_id, 'password_reset', row.name, null);
   return json({ ok: true, message: 'Your password is changed. Sign in with your new password.' });
 }

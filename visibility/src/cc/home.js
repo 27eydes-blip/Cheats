@@ -140,6 +140,8 @@ export async function homeData(env, me, now = Date.now()) {
   const wrongPct = wrong.n ? Math.round((100 * wrong.w) / wrong.n) : 0;
   // the newest backup an owner downloaded (Owner > Overview), for the "keep a copy outside Cloudflare" reminder
   const lastBackup = await lastBackupAt(env);
+  // this owner's own 2-step sign-in (twostep.js): a reminder on their Home until it is on
+  const twoStepOn = Boolean(await env.DB.prepare('SELECT totp_secret IS NOT NULL AS x FROM users WHERE id = ?').bind(me.id).first('x'));
   return {
     role: 'admin',
     today: span(today, tomorrow), week: span(wk),
@@ -160,6 +162,7 @@ export async function homeData(env, me, now = Date.now()) {
       noCallsYet, noHours,
       wrongNumbers: { calls: wrong.n, wrong: wrong.w, pct: wrongPct, warn: wrong.n >= CALLER_RULES.wrongNumbers.minCalls && wrongPct >= CALLER_RULES.wrongNumbers.warnPct },
       backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - BACKUP.remindAfterDays * 86400e3, everyDays: BACKUP.remindAfterDays },
+      twoStepOff: !twoStepOn,
     },
     upcoming: upcoming(false),
     team,

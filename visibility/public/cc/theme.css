@@ -873,6 +873,20 @@ tr.tax-done td { opacity: .6; }
 .visit-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; }
 .visit-list li span { min-width: 0; overflow-wrap: anywhere; }
 
+/* Owners: 2-step sign-in (the section under Change password, and the code box on the sign-in page) */
+.two-step { margin-top: 1.6rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--ice-2); border-radius: 4px; background: var(--ice); text-align: left; }
+#dlg-body .two-step h3 { margin-top: 0; }
+.two-step .pill { margin-right: .3rem; }
+.two-step .form-status:empty { display: none; }
+.qr-box { display: inline-block; max-width: 100%; padding: .4rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; line-height: 0; }
+.qr { width: 14rem; max-width: 100%; height: auto; aspect-ratio: 1; }
+.key-text { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+.key-text code, .codes-grid code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 1rem; letter-spacing: .04em; overflow-wrap: anywhere; }
+.codes-grid { list-style: none; margin: .8rem 0 0; padding: .8rem 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem 1.2rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; }
+.code-in, #l-code { letter-spacing: .1em; }
+.code-in { max-width: 16rem; }
+#l-code-wrap .linkish { margin-top: .1rem; }
+
 /* ---------- formal look (2026-12-21) ----------
    The company's document style: Inter everywhere (set in :root above), crisp corners, flat
    cards. Colours are unchanged. */

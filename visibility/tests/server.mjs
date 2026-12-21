@@ -16,6 +16,9 @@ import { LIMITS } from '../src/config.js';
 // the browser tests run many public free checks from one address (127.0.0.1); the real visitor
 // limit (LIMITS.auditsPerIpPerDay) is covered by the unit tests in test/worker.test.js
 LIMITS.auditsPerIpPerDay = 1000;
+// the same for signing in: every browser in the tests is one address, and they sign in more often than
+// LIMITS.loginPerIpPer15Min allows one person (the real limit is covered in test/security.test.js)
+LIMITS.loginPerIpPer15Min = 200;
 
 export const SEED_PASSWORD = 'test-password-123';
 

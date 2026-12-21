@@ -62,6 +62,7 @@ Things to try: sign in as Alex and work a lead; sign in as yourself and look at 
 - **Tests must pass** before anything is merged. Ask Claude Code to "run `npm test` and `npm run e2e` in `visibility/`".
 - **Never paste passwords or API keys into the chat or into files.** Real keys (Resend for email, Google, Stripe) go into Cloudflare with `npx wrangler secret put NAME`, or into the local `.dev.vars` file, which is never uploaded.
 - **The repository can be read by anyone on the internet.** Never commit a personal email address, a phone number, a home address, a client's details or anything about pay that callers should not see.
+- **Protect your own /team account with 2-step sign-in.** On the live site, press **Password** at the top, then **Turn on 2-step sign-in**. It takes about two minutes and an authenticator app on your phone. Save the ten recovery codes somewhere that is not your email. If the phone and the codes are ever both lost, the way back in is in `visibility/README.md` under Security.
 - **Honesty is part of the product.** Nothing on the site, in reports or in scripts may promise rankings or that ChatGPT or Google will recommend a client, and the free check never makes up a result. `visibility/CLAUDE.md` tells Claude Code this too.
 
 ## 7. Still open

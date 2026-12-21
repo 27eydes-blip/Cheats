@@ -273,6 +273,7 @@ The account is on the Workers **Paid** plan. A full audit fetches up to 8 pages 
   - All output is escaped. The front end only uses `textContent`.
 - **Rate limits.** Audits are limited to 3 per day per IP, the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP. On top of the per-IP limits (all numbers are `LIMITS` in `src/config.js`):
   - Wrong passwords are also counted per account, from every connection together: 20 in 15 minutes pauses sign-in to that account.
+  - Wrong 2-step sign-in codes are counted per account too (below): 5 in 15 minutes or 20 in a day pause sign-in with a code.
   - Site-wide daily caps on what strangers can trigger that sends email from our domain (sign-ups, website bookings, results emails, contact messages), so nobody can use up the email allowance or use the site to send junk.
 - **Hardening from the Dec 19 2026 security review** (`test/security.test.js` keeps each one closed):
   - "Create account" with an owner's address never changes an account that already exists. Before, anyone could type an owner's address with their own password, and one click on the emailed link (or a mail scanner opening it) reset that owner's password to theirs.
@@ -283,8 +284,19 @@ The account is on the Workers **Paid** plan. A full audit fetches up to 8 pages 
   - `/.well-known/security.txt` tells researchers where to report a problem.
 - **Auth.**
   - Passwords use PBKDF2-SHA256 with 100,000 iterations and must be at least 12 characters.
-  - Session tokens are random. Only their SHA-256 hash is stored, and they expire after 12 hours.
+  - Session tokens are random. Only their SHA-256 hash is stored, and they expire after 12 hours (after 30 days with "Keep me signed in" ticked; both numbers are `SESSIONS` in `src/config.js`).
   - The session cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Strict`.
+- **2-step sign-in for owners** (`src/cc/twostep.js`, settings in `TWO_STEP` in `src/config.js`, `test/twostep.test.js`).
+  - **Turning it on.** Each owner does it for their own account: **Password** at the top of /team, then **2-step sign-in**. It asks for the password, shows a QR code and a key for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), and is on once a first code from the app is typed. Every other browser signed in to that account is then signed out. Nobody can turn it on or off for someone else, the other owner included.
+  - **Signing in.** The password, then a 6-digit code from the app (TOTP, RFC 6238). The page asks for the code only after the password is right, so it never tells a stranger which accounts have it on. A browser that is kept signed in is not asked again until that sign-in ends.
+  - **Recovery codes.** Ten one-time codes are shown once at setup, for a lost phone. Only their hashes are stored. A new set can be made at any time with a code from the app, and the old set then stops working.
+  - **Wrong codes.** They are counted per account, and only after the password was right. Past the limit, sign-in with a code pauses and the owners' Discord channel is told, because whoever is trying already has the password. A new password ends the pause: always when it is changed while signed in, and once a day through an emailed reset link (so someone who reads the owner's email cannot reset again and again to keep guessing).
+  - **A password reset by email does not turn it off.** The new password still needs a code.
+  - **What never leaves the server.** After setup, the key, the recovery codes and their hashes are never sent to a browser, and the backup file leaves them out. The QR code is drawn in the browser by our own small encoder (`public/cc/qr.js`), so the key is never handed to a QR service or a third-party library.
+  - **Lost phone and no recovery codes.** There is no way back in through the site, on purpose. Whoever holds the Cloudflare account opens the D1 console (Storage & Databases > D1 > `visibility-db` > Console) and runs the line below with that owner's sign-in email in place of the example. The owner then signs in with the password alone and can turn 2-step sign-in on again.
+    ```sql
+    UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL, totp_on_at = NULL, recovery_codes = NULL WHERE email = 'owner@example.com';
+    ```
 - **Roles.** Callers never receive financials, payout data, other callers' notes (every note is for its writer and the owners only) or other users' emails. The server enforces this on every API route, and the e2e suite tries the admin URLs as a caller to prove it.
 - **Reports.** Each report lives at an unguessable 32-character token and is marked `noindex`.
 

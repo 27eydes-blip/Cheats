@@ -22,6 +22,7 @@ import { TRAFFIC, CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CA
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
+import { handleTwoStep, signInCode } from './twostep.js';
 import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeConfigured } from '../stripe.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
@@ -59,7 +60,9 @@ async function ensureSchema(env) {
   // migration 0028: caller terms accepted, when an owner approved the account, last first-calls reminder
   // (one read to see what is missing, instead of four writes that fail once the columns exist)
   const userCols = new Set((await env.DB.prepare('PRAGMA table_info(users)').all()).results.map((c) => c.name));
-  for (const [name, type] of [['terms_version', 'TEXT'], ['terms_at', 'INTEGER'], ['approved_at', 'INTEGER'], ['nudged_at', 'INTEGER']]) {
+  // migration 0032: 2-step sign-in for owners (twostep.js)
+  for (const [name, type] of [['terms_version', 'TEXT'], ['terms_at', 'INTEGER'], ['approved_at', 'INTEGER'], ['nudged_at', 'INTEGER'],
+    ['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last_step', 'INTEGER'], ['totp_on_at', 'INTEGER'], ['recovery_codes', 'TEXT']]) {
     if (!userCols.has(name)) { try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${name} ${type}`).run(); } catch { /* added by another request */ } }
   }
   // migration 0018: the closing brief saved with each meeting booked from /team
@@ -251,7 +254,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/cc/, '') || '/';
   const m = req.method;
-  if (path === '/login' && m === 'POST') { await ensureSchema(env); return login(req, env); }
+  if (path === '/login' && m === 'POST') { await ensureSchema(env); return login(req, env, ctx, { checkCode: signInCode, log: logActivity }); }
   if (path === '/forgot' && m === 'POST') { await ensureSchema(env); return forgot(req, env, ctx, logActivity); }
   if (path === '/reset' && m === 'POST') { await ensureSchema(env); return resetPassword(req, env, logActivity); }
   if (path === '/logout' && m === 'POST') return logout(req, env);
@@ -282,7 +285,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       // a caller whose niche was put on hold has no niche to work: the page asks them to pick another one
-      ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), needsTerms, ...(await myNiche(env, me)) }, emailConfigured: emailConfigured(env),
+      ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), needsTerms, ...(await myNiche(env, me)),
+        // owners: whether their own 2-step sign-in is on (the Password box shows it)
+        ...(me.role === 'admin' ? { twoStep: Boolean(await env.DB.prepare('SELECT totp_secret IS NOT NULL AS x FROM users WHERE id = ?').bind(me.id).first('x')) } : {}) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, minNoticeHours: MEETINGS.minNoticeHours, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(),
         // the terms every caller agreed to (callers can read them again on the Compliance page; owners see what callers agree to)
         callerTerms: CALLER_TERMS, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
@@ -294,6 +299,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // client toolkit (owners only): src/cc/clients.js
   if (path === '/clients' || path.startsWith('/clients/')) { needAdmin(); return handleClients(req, env, me, path, deps, log); }
   if (path === '/password' && m === 'POST') { const r = await changePassword(req, env, me); await log('password_changed', me.name, null); return r; }
+  // an owner's own 2-step sign-in: see it, turn it on or off, make new recovery codes (twostep.js)
+  if (path === '/me/two-step' || path.startsWith('/me/two-step/')) return handleTwoStep(req, env, ctx, me, path, log);
   if (path === '/me/terms' && m === 'POST') {
     const b = await readJson(req);
     if (b.agree !== true) throw new HttpError(400, 'Tick the box to agree to the caller terms.');
@@ -727,7 +734,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
     needAdmin(); // callers see no list of the team
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, u.signup_source, u.approved_at, u.deactivated_at, u.nudged_at, u.terms_version, u.terms_at, n.niche,
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, u.signup_source, u.approved_at, u.deactivated_at, u.nudged_at, u.terms_version, u.terms_at, (u.totp_secret IS NOT NULL) AS two_step, n.niche,
       (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, (SELECT COUNT(*) FROM calls c WHERE c.user_id = u.id) AS calls, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
       FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? 'LEFT JOIN caller_commission cc ON cc.user_id = u.id' : ''} ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
     // the first-week rule (CALLER_RULES): for each active caller with no calls, how many days since they could start

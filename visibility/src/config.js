@@ -436,6 +436,26 @@ export const SESSIONS = {
   keepSignedInDays: 30,
 };
 
+// 2-step sign-in for owners (src/cc/twostep.js): on top of the password, a 6-digit code from an
+// authenticator app. Each owner turns it on for their own account under Password. A kept sign-in
+// (SESSIONS.keepSignedInDays) is not asked for a code again until it ends.
+export const TWO_STEP = {
+  issuer: BRAND.division, // the name the authenticator app shows next to the code
+  recoveryCodes: 10, // one-time codes for a lost phone, shown once when 2-step sign-in is turned on
+  // Wrong codes for ONE account before sign-in with a code pauses: for 15 minutes, and for the rest of a
+  // day. A wrong code means the password was right, so these are low and the owners get an alert.
+  failsPer15Min: 5,
+  failsPerDay: 20,
+  // A new password ends the pause, so the account's owner is back in at once after "Forgot password".
+  // Through an emailed link that works this many times a day: someone who can read the owner's email
+  // must not be able to reset again and again to keep guessing codes. (A password changed while signed
+  // in always ends it.)
+  pauseClearsByEmailPerDay: 1,
+  // codes typed while signed in (turning it on, turning it off, new recovery codes)
+  triesPerUserPer15Min: 10,
+  triesPerUserPerDay: 30,
+};
+
 // The free check from /team. Every check that runs uses one of the site's Google lookups
 // (LIMITS.placesLookupsPerDay), which website visitors need too. Tristan (2026-12-17): owners only, so
 // callers don't use it on every lead. Callers still see a report an owner (or the website) already

@@ -59,8 +59,10 @@ async function api(method, path, body) {
   noteBuild(r);
   let data;
   try { data = await r.json(); } catch { data = { ok: false, error: 'Unexpected server response.' }; }
-  if (r.status === 401 && path !== '/login') { showLogin(); throw new Error(data.error || 'Please sign in.'); }
-  if (!r.ok || data.ok === false) throw new Error(data.error || `Request failed (${r.status}).`);
+  // the answer travels with the error (the sign-in page reads `twoStep` from it)
+  const fail = (msg) => Object.assign(new Error(msg), { status: r.status, data });
+  if (r.status === 401 && path !== '/login') { showLogin(); throw fail(data.error || 'Please sign in.'); }
+  if (!r.ok || data.ok === false) throw fail(data.error || `Request failed (${r.status}).`);
   return data;
 }
 
@@ -74,15 +76,41 @@ function status(target, msg, ok = true) { target.textContent = msg; target.class
 
 // ---------- boot / auth ----------
 function showLogin() { $('#app').hidden = true; $('#login-screen').hidden = false; if (RESET_TOKEN) authMode('reset'); else if (SRC_IN_LINK) authMode('signup'); else $('#l-email').focus(); }
+// 2-step sign-in (an owner who turned it on): the server asks for a code only once the password is right.
+// The code box then shows, and the next press of Sign in sends the email, the password and the code together.
+const CODE_BOX = {
+  app: { label: '6-digit code from your authenticator app', keys: 'numeric', fill: 'one-time-code', swap: 'Use a recovery code instead' },
+  recovery: { label: 'Recovery code', keys: 'text', fill: 'off', swap: 'Use a code from your authenticator app' },
+};
+function codeBox(kind) { // 'app', 'recovery', or null to put it away
+  const wrap = $('#l-code-wrap'), input = $('#l-code');
+  wrap.hidden = !kind; input.value = '';
+  if (!kind) return;
+  const k = CODE_BOX[kind];
+  wrap.dataset.kind = kind; $('#l-code-label').textContent = k.label; $('#l-code-swap').textContent = k.swap;
+  input.setAttribute('inputmode', k.keys); input.setAttribute('autocomplete', k.fill);
+  input.focus();
+}
+$('#l-code-swap').addEventListener('click', () => codeBox($('#l-code-wrap').dataset.kind === 'recovery' ? 'app' : 'recovery'));
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const st = $('#login-status');
+  const st = $('#login-status'), asked = !$('#l-code-wrap').hidden;
   try {
     saveKeep($('#l-keep').checked);
-    await api('POST', '/login', { email: $('#l-email').value, password: $('#l-pw').value, remember: $('#l-keep').checked });
-    $('#l-pw').value = '';
+    const r = await api('POST', '/login', { email: $('#l-email').value, password: $('#l-pw').value, remember: $('#l-keep').checked, ...(asked ? { code: $('#l-code').value } : {}) });
+    $('#l-pw').value = ''; codeBox(null); status(st, '');
     await boot();
-  } catch (err) { status(st, err.message, false); }
+    if (r.recoveryLeft != null && ME && !$('#app').hidden) recoveryUsed(r.recoveryLeft);
+  } catch (err) {
+    const wantsCode = Boolean(err.data?.twoStep);
+    // the password was right and the account has 2-step sign-in on: not a mistake, just the next step
+    if (wantsCode && !asked && err.status === 401) { codeBox('app'); status(st, err.message); return; }
+    if (wantsCode && !asked) codeBox('app');
+    // the email or the password is wrong now (it was changed after the code box came up): start over
+    if (!wantsCode && err.status === 401) codeBox(null);
+    status(st, err.message, false);
+    if (wantsCode) $('#l-code').select();
+  }
 });
 // "Keep me signed in": the box on sign-in and on Create account (which does not sign anyone in: callers wait
 // for approval). Both remember the last choice on this device, so the box is set the same way next time.
@@ -208,7 +236,14 @@ $('#signup-form').addEventListener('submit', async (e) => {
   }
 }
 $('#logout').addEventListener('click', askFirst({ title: 'Sign out?', text: 'You will need your email and password to sign back in.', yes: 'Sign out' }, async () => { try { await api('POST', '/logout', {}); } catch { /* ignore */ } location.hash = ''; showLogin(); }));
-$('#pw-btn').addEventListener('click', () => openDialog('Change password', passwordForm()));
+// The Password box. Owners: it also holds their own 2-step sign-in (not while a temporary password must be
+// changed first). toTwoStep: open it at that part.
+function openPassword(toTwoStep = false) {
+  if (!isAdmin() || ME.mustChangePassword) { openDialog('Change password', passwordForm()); return; }
+  openDialog('Password and 2-step sign-in', el('div', {}, el('h3', { text: 'Change password' }), passwordForm(), twoStepSection()));
+  if (toTwoStep) document.getElementById('two-step').scrollIntoView({ block: 'start' });
+}
+$('#pw-btn').addEventListener('click', () => openPassword());
 
 async function boot() {
   try {
@@ -375,13 +410,24 @@ async function route() {
 }
 
 // ---------- dialog ----------
+// DLG_HOLD: set (to what ask() should say) while the pop-up shows something that cannot be shown again,
+// such as new recovery codes. Close and Esc then ask first.
+let DLG_HOLD = null;
 function openDialog(title, body) {
   const d = $('#dlg');
+  DLG_HOLD = null;
   $('#dlg-title').textContent = title;
   put($('#dlg-body'), body);
   if (!d.open) d.showModal();
 }
-$('#dlg-close').addEventListener('click', () => $('#dlg').close());
+async function closeDialogAsking() { if (DLG_HOLD && !(await ask(DLG_HOLD))) return; $('#dlg').close(); }
+$('#dlg-close').addEventListener('click', closeDialogAsking);
+$('#dlg').addEventListener('cancel', (e) => { if (DLG_HOLD) { e.preventDefault(); closeDialogAsking(); } });
+$('#dlg').addEventListener('close', () => {
+  DLG_HOLD = null;
+  // an owner's Password box can hold typed passwords, a sign-in key or recovery codes: none of it stays in the page
+  if (document.getElementById('two-step')) put($('#dlg-body'));
+});
 
 // ---------- ask first ----------
 // Every one-tap button, tick box or drop-down that saves, changes, sends or deletes something asks
@@ -439,6 +485,145 @@ function passwordForm() {
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new', text: 'New password (at least 12 characters)' }), pwBox(nxt)),
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new2', text: 'Confirm new password' }), pwBox(nxt2)),
   el('div', { class: 'actions start mt-2' }, el('button', { class: 'btn', type: 'submit', text: 'Change password' })), st);
+}
+
+// ---------- 2-step sign-in (owners): the section under Change password ----------
+// On top of the password, sign-in asks for a 6-digit code from an authenticator app (src/cc/twostep.js on
+// the server). Each owner turns it on for their own account here. The key and the recovery codes are shown
+// once, by this code, and are never kept in the page after the box closes.
+const copyButton = (text, label) => {
+  const b = el('button', { class: 'btn small ghost', type: 'button', text: label, onclick: async () => {
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy did not work: select the text'; }
+    setTimeout(() => { b.textContent = label; }, 2500);
+  } });
+  return b;
+};
+const CODES_HOLD = { title: 'Close without saving your recovery codes?', text: ['They are shown only this once.', 'If you close now, you can make a new set later with a code from your authenticator app.'], yes: 'Close anyway' };
+function twoStepSection() {
+  const box = el('section', { class: 'two-step', id: 'two-step', 'aria-labelledby': 'two-step-h' });
+  const body = (...kids) => put(box, el('h3', { id: 'two-step-h', text: '2-step sign-in' }), ...kids);
+  const note = () => el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  // a box for a code: the number keys for a 6-digit code, every key where a recovery code is welcome too
+  const codeInput = (lettersToo) => el('input', { id: 'ts-code', class: 'code-in', type: 'text', inputmode: lettersToo ? 'text' : 'numeric', autocomplete: lettersToo ? 'off' : 'one-time-code', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '24' });
+  const reload = async () => { try { show((await api('GET', '/me/two-step')).twoStep); } catch (e) { body(errorBox(e)); } };
+  const back = () => el('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onclick: reload });
+  // The page behind the box shows whether it is on (Home's "Needs you", the Team list): redraw it when a
+  // change is finished. Never while recovery codes are on screen, and never when a newer version of the
+  // site is waiting, because route() would then reload the page and take the codes with it.
+  const settle = (s) => { if (ME.twoStep === s.on) return; ME.twoStep = s.on; if (!STALE && /^#\/(home|owner|team)\b/.test(location.hash)) route(); };
+
+  function show(s, msg) {
+    DLG_HOLD = null;
+    settle(s);
+    const st = note();
+    if (msg) status(st, msg);
+    if (!s.on) {
+      body(el('p', { class: 'm-0', id: 'two-step-state' }, el('span', { class: 'pill muted', text: 'Off' }), ' Your password alone signs you in.'),
+        el('p', { class: 'small muted', text: 'With it on, signing in also asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password and others all work). A stolen or guessed password then opens nothing. Setting it up takes about two minutes, and a browser you keep signed in is not asked again until that sign-in ends.' }),
+        el('div', { class: 'actions start' }, el('button', { class: 'btn small', type: 'button', id: 'two-step-on', text: 'Turn on 2-step sign-in', onclick: askPassword })), st);
+      return;
+    }
+    body(el('p', { class: 'm-0', id: 'two-step-state' }, el('span', { class: 'pill ok', text: 'On' }), ` ${s.since ? `Since ${fmtTime(s.since)}. ` : ''}${plural(s.codesLeft, 'recovery code')} left.`),
+      s.codesLeft <= 3 ? el('p', { class: 'small form-status error m-0 mt-05', text: s.codesLeft ? 'You are running low on recovery codes. Make a new set while you still have your phone.' : 'You have no recovery codes left. Make a new set now: without them, a lost phone locks you out.' }) : null,
+      el('p', { class: 'small muted', text: 'Signing in asks for your password and then a 6-digit code from your authenticator app. A recovery code works in place of the 6-digit code, once each, if you lose your phone.' }),
+      el('div', { class: 'actions start' }, el('button', { class: 'btn small ghost', type: 'button', id: 'two-step-codes', text: 'Make new recovery codes', onclick: newCodes }),
+        el('button', { class: 'btn small ghost', type: 'button', id: 'two-step-off', text: 'Turn off…', onclick: turnOff })), st);
+  }
+
+  // step 1: the password, so nobody at an unlocked screen can tie the account to their own phone
+  function askPassword() {
+    const st = note(), pw = el('input', { type: 'password', id: 'ts-pw', autocomplete: 'current-password' });
+    const go = el('button', { class: 'btn small', type: 'submit', text: 'Continue' });
+    body(el('form', { id: 'two-step-start', onsubmit: async (e) => {
+      e.preventDefault(); go.disabled = true;
+      try { await scan(await api('POST', '/me/two-step/start', { password: pw.value })); } catch (err) { status(st, err.message, false); go.disabled = false; pw.select(); }
+    } }, el('p', { class: 'm-0', text: 'Step 1 of 3. Type your password, so nobody at an unlocked screen can do this in your name.' }),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'ts-pw', text: 'Your password' }), pwBox(pw)),
+    el('div', { class: 'actions start mt-1' }, go, back()), st));
+    pw.focus();
+  }
+
+  // step 2: the key goes into the authenticator app (QR code, link or typed), and a first code proves it arrived
+  async function scan(k) {
+    const st = note(), code = codeInput(false);
+    const canvas = el('canvas', { class: 'qr', id: 'ts-qr', role: 'img', 'aria-label': 'QR code for your authenticator app' });
+    const go = el('button', { class: 'btn small', type: 'submit', text: 'Turn it on' });
+    // el() writes only ordinary web links; this one is made by our own server and checked here
+    const open = el('a', { id: 'ts-open', text: 'open it in an authenticator app on this device' });
+    if (/^otpauth:\/\/totp\/[^\s<>"']+$/.test(k.uri)) open.setAttribute('href', k.uri);
+    body(el('form', { id: 'two-step-confirm', onsubmit: async (e) => {
+      e.preventDefault(); go.disabled = true;
+      try { codes(await api('POST', '/me/two-step/confirm', { code: code.value }), '2-step sign-in is on. Every other browser that was signed in to your account has been signed out.'); }
+      catch (err) { status(st, err.message, false); go.disabled = false; code.select(); }
+    } }, el('p', { class: 'm-0', text: 'Step 2 of 3. In your authenticator app, add an account and scan this code.' }),
+    el('div', { class: 'qr-box mt-1' }, canvas),
+    el('p', { class: 'small m-0 mt-1' }, 'No camera to hand? You can ', open, ', or type this key into the app:'),
+    el('p', { class: 'key-text m-0 mt-05' }, el('code', { id: 'ts-key', text: k.key.replace(/(.{4})(?=.)/g, '$1 ') }), ' ', copyButton(k.key, 'Copy key')),
+    el('p', { class: 'small muted m-0 mt-05', text: `If the app asks: the account is ${k.account}, the type is time based, with 6 digits.` }),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'ts-code', text: 'Then type the 6-digit code the app shows' }), code),
+    el('div', { class: 'actions start mt-1' }, go, back()), st));
+    try { (await import('./qr.js?v=2026122103')).drawQr(canvas, k.uri, { atLeast: 720 }); }
+    catch { canvas.parentElement.replaceWith(el('p', { class: 'small form-status error m-0 mt-1', text: 'The QR code could not be drawn here. Use the key below instead.' })); }
+    code.focus();
+  }
+
+  // step 3 (and after "Make new recovery codes"): the codes, shown once
+  function codes(r, msg) {
+    const saved = el('input', { type: 'checkbox', id: 'ts-saved' });
+    const done = el('button', { class: 'btn small', type: 'button', id: 'ts-done', text: 'Done', disabled: true, onclick: () => show(r.twoStep) });
+    saved.addEventListener('change', () => { done.disabled = !saved.checked; DLG_HOLD = saved.checked ? null : CODES_HOLD; });
+    const file = ['Gleyde Marketing /team: recovery codes for 2-step sign-in', `For: ${ME.name}`, `Made: ${fmtTime(Date.now())}`, '', ...r.recoveryCodes, '',
+      'Each code works once, in place of the 6-digit code, if you lose your phone.', 'Keep this somewhere safe that is not your email, such as a password manager or a printed page.', ''].join('\n');
+    DLG_HOLD = CODES_HOLD;
+    // closed with "Close anyway" instead of Done: the page behind still learns that it is on
+    $('#dlg').addEventListener('close', () => settle(r.twoStep), { once: true });
+    body(el('p', { class: 'form-status ok m-0', role: 'status', text: msg }),
+      el('p', { class: 'm-0 mt-1', text: 'Save these recovery codes now. Each one works once, in place of the 6-digit code, if you lose your phone. They are shown only this once.' }),
+      el('ol', { class: 'codes-grid', id: 'ts-codes' }, r.recoveryCodes.map((c) => el('li', {}, el('code', { text: c })))),
+      el('div', { class: 'actions start mt-1' }, copyButton(r.recoveryCodes.join('\n'), 'Copy codes'),
+        el('button', { class: 'btn small ghost', type: 'button', id: 'ts-download', text: 'Download as a file', onclick: () => downloadFile('gleyde-marketing-recovery-codes.txt', file, 'text/plain') })),
+      el('p', { class: 'small muted m-0 mt-1', text: 'Keep them somewhere that is not your email: a password manager, or a printed page in a safe place.' }),
+      el('label', { class: 'check mt-1' }, saved, el('span', { text: 'I saved these codes somewhere safe.' })),
+      el('div', { class: 'actions start mt-1' }, done));
+  }
+
+  function newCodes() {
+    const st = note(), code = codeInput(false);
+    const go = el('button', { class: 'btn small', type: 'submit', text: 'Make new codes' });
+    body(el('form', { id: 'two-step-newcodes', onsubmit: async (e) => {
+      e.preventDefault(); go.disabled = true;
+      try { codes(await api('POST', '/me/two-step/codes', { code: code.value }), 'Your new recovery codes are ready. The old set no longer works.'); } catch (err) { status(st, err.message, false); go.disabled = false; code.select(); }
+    } }, el('p', { class: 'm-0', text: 'A new set of ten recovery codes replaces the old set, which stops working at once. This needs a code from the app itself.' }),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'ts-code', text: '6-digit code from your authenticator app' }), code),
+    el('div', { class: 'actions start mt-1' }, go, back()), st));
+    code.focus();
+  }
+
+  function turnOff() {
+    const st = note(), pw = el('input', { type: 'password', id: 'ts-pw', autocomplete: 'current-password' }), code = codeInput(true);
+    const go = el('button', { class: 'btn small danger', type: 'submit', text: 'Turn off 2-step sign-in' });
+    body(el('form', { id: 'two-step-off-form', onsubmit: async (e) => {
+      e.preventDefault(); go.disabled = true;
+      try { show((await api('POST', '/me/two-step/off', { password: pw.value, code: code.value })).twoStep, '2-step sign-in is off. Your password alone signs you in again.'); }
+      catch (err) { status(st, err.message, false); go.disabled = false; }
+    } }, el('p', { class: 'm-0', text: 'After this, your password alone signs you in, and your recovery codes stop working. Moving to a new phone? Turn it off here, then turn it on again with the new phone.' }),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'ts-pw', text: 'Your password' }), pwBox(pw)),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'ts-code', text: 'A code from your authenticator app, or a recovery code' }), code),
+    el('div', { class: 'actions start mt-1' }, go, back()), st));
+    pw.focus();
+  }
+
+  body(el('p', { class: 'muted m-0', text: 'Loading…' }));
+  reload();
+  return box;
+}
+// right after signing in with a recovery code: say so, and point at what to do next
+function recoveryUsed(left) {
+  openDialog('You signed in with a recovery code', el('div', { id: 'recovery-used' },
+    el('p', { class: 'm-0', text: `That code is now used up. You have ${plural(left, 'recovery code')} left.` }),
+    el('p', { text: 'If your phone is lost or replaced, turn 2-step sign-in off and on again to set it up on the new phone. If you still have the phone, make a new set of recovery codes when you are running low.' }),
+    el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Open 2-step sign-in', onclick: () => openPassword(true) }),
+      el('button', { class: 'btn small ghost', type: 'button', text: 'Not now', onclick: () => $('#dlg').close() }))));
 }
 
 // ---------- game: daily levels and the level-up pop-up (no ranks or badges on screen) ----------
@@ -569,6 +754,8 @@ async function viewHome(view) {
     ...(a.noHours || []).map((u) => ({ text: `${u.name} has not saved meeting hours, so the calendar offers times without checking with them.`, href: '#/meetings' })),
     a.wrongNumbers?.warn ? { text: `${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%) reached a wrong number. The lead list needs a phone check.`, href: '#/teamstats' } : null,
     a.backup?.due ? { text: a.backup.lastAt ? `The last backup was downloaded ${fmtTime(a.backup.lastAt)}. Download a new one this week.` : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/owner', jump: 'backup-card' } : null,
+    // about this owner's own account only; the line opens the Password box, where it is turned on
+    a.twoStepOff ? { text: '2-step sign-in is off for your account. Turn it on under Password (about two minutes).', href: '#/owner', open: () => openPassword(true) } : null,
   ].filter(Boolean);
   // a line about something on this same page scrolls to it instead of opening another page
   const jumpTo = (id) => (e) => { const t = document.getElementById(id); if (!t) return; e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.querySelector('button')?.focus({ preventScroll: true }); };
@@ -583,7 +770,7 @@ async function viewHome(view) {
       card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
         el('li', {}, el('b', { text: String(p.held) }), el('span', { text: 'held' })), el('li', {}, el('b', { text: String(p.closed) }), el('span', { text: 'closed' }))),
         el('p', { class: 'm-0 mt-1', text: `New monthly revenue: $${p.newMrr.toLocaleString('en-US')}` })),
-      card('Needs you', actions.length ? el('ul', { class: 'plain-list' }, actions.map((x) => el('li', {}, el('a', { href: x.href, text: x.text, ...(x.jump ? { onclick: jumpTo(x.jump) } : {}) })))) : el('p', { class: 'muted m-0', text: 'Nothing waiting on you.' })),
+      card('Needs you', actions.length ? el('ul', { class: 'plain-list' }, actions.map((x) => el('li', {}, el('a', { href: x.href, text: x.text, ...(x.jump ? { onclick: jumpTo(x.jump) } : x.open ? { onclick: (e) => { e.preventDefault(); x.open(); } } : {}) })))) : el('p', { class: 'muted m-0', text: 'Nothing waiting on you.' })),
       el('section', { class: 'home-card wide' }, el('h2', { text: 'Callers' }), h.callers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Callers today' }),
         el('thead', {}, el('tr', {}, ['Caller', 'Niche', 'Last active', 'Dials today', 'Booked this week', 'Leads left'].map((c, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: c })))),
         el('tbody', {}, h.callers.map((c) => el('tr', {}, el('td', { text: c.name }), el('td', { text: c.niche || 'None' }), el('td', { text: c.lastActive ? fmtTime(c.lastActive) : 'Never' }),
@@ -1941,7 +2128,7 @@ async function viewTeam(view, msg) {
           el('td', {}, owner ? '—' : goal),
           el('td', {}, owner ? '—' : el('div', { class: 'commission-cell' }, el('span', { class: 'small', text: u.setup_pct != null ? `${rateText({ setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months })} (custom)` : shortRate(CFG.commission) }),
             el('button', { class: 'linkish small', type: 'button', 'data-commission': String(u.id), text: 'Change…', onclick: () => commissionDialog(u, (m) => viewTeam(view, m)) }))),
-          el('td', { text: u.active ? (owner || u.terms_version ? 'Active' : 'Active · terms not accepted yet') : u.deactivated_at ? 'Deactivated' : 'Waiting for approval' }),
+          el('td', { text: u.active ? (owner ? `Active · 2-step sign-in ${u.two_step ? 'on' : 'off'}` : u.terms_version ? 'Active' : 'Active · terms not accepted yet') : u.deactivated_at ? 'Deactivated' : 'Waiting for approval' }),
           el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : u.deactivated_at ? 'Approve again…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
@@ -1968,6 +2155,7 @@ const ACTIVITY = {
   availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received', billing_started: 'Started monthly billing',
   terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup', client_numbers_saved: 'Saved a client\u2019s own numbers',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
+  two_step_on: 'Turned on 2-step sign-in', two_step_off: 'Turned off 2-step sign-in', two_step_codes: 'Made new recovery codes', two_step_recovery_used: 'Signed in with a recovery code', two_step_paused: 'Wrong 2-step codes: sign-in paused',
 };
 async function viewActivity(view, before) {
   const { activity } = await api('GET', `/activity${before ? `?before=${before}` : ''}`);

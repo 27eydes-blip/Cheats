@@ -9,6 +9,8 @@ import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
 import { sha256 } from '../src/http.js';
 import { LEAD_AUTOFILL, PACKAGES, CALLER_TERMS, monthlyNow, newYearRateOn } from '../src/config.js';
+import jsQR from 'jsqr';
+import { totpCode, stepAt, STEP_SEC } from '../src/cc/twostep.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -1018,6 +1020,126 @@ try {
   assert.equal(await caller.locator('#cc-tabbar > *').count(), 0, 'and no bottom bar either');
   assert.equal((await caller.request.get(url + '/api/cc/leads')).status(), 403, 'the server refuses too');
   await caller.screenshot({ path: out + 'cc-temp-password.png' });
+
+  log('2-step sign-in: an owner turns it on from "Needs you", with the password, a QR code and a first code');
+  // What an authenticator app would show. Each code is good once, so every use takes a later 30-second step
+  // than the one before (the server takes the step before, this one and the next), waiting only if it must.
+  let lastStep = 0;
+  const appCode = async (key) => {
+    for (;;) {
+      const ms = Date.now(), now = stepAt(ms), into = (ms / 1000) % STEP_SEC;
+      const step = Math.max(lastStep + 1, into < STEP_SEC - 8 ? now - 1 : now);
+      if (step <= now + 1) { lastStep = step; return totpCode(key, step); }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  };
+  const notTheCode = async (key) => { const t = stepAt(Date.now()), good = new Set(await Promise.all([-2, -1, 0, 1, 2].map((d) => totpCode(key, t + d)))); let c = 100000; while (good.has(String(c))) c++; return String(c); };
+  const two = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  watch(two, 'two-step');
+  const twoSignIn = async () => { await two.fill('#l-email', 'tristan@gleyde.test'); await two.fill('#l-pw', SEED_PASSWORD); await two.click('#login-form button[type=submit]'); };
+  const twoSignOut = async () => { await two.click('#logout'); await two.click('#ask-yes'); await two.waitForSelector('#login-screen:not([hidden])'); };
+  await two.goto(url + '/team/');
+  await twoSignIn();
+  await two.waitForSelector('#app:not([hidden])');
+  await two.goto(url + '/team/#/owner');
+  await two.click('text=2-step sign-in is off for your account');
+  await two.waitForSelector('#two-step-on');
+  assert.equal(await two.textContent('#dlg-title'), 'Password and 2-step sign-in');
+  assert.match(await two.textContent('#two-step-state'), /Off/);
+  await two.click('#two-step-on');
+  await two.fill('#ts-pw', 'not the password at all'); await two.click('#two-step-start button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  assert.match(await two.textContent('#two-step .form-status.error'), /password is incorrect/, 'the password comes first');
+  await two.fill('#ts-pw', SEED_PASSWORD); await two.click('#two-step-start button[type=submit]');
+  await two.waitForFunction(() => document.querySelector('#ts-qr')?.width >= 700);
+  const twoKey = (await two.textContent('#ts-key')).replace(/\s/g, '');
+  assert.match(twoKey, /^[A-Z2-7]{32}$/);
+  const twoLink = `otpauth://totp/Gleyde%20Marketing:tristan%40gleyde.test?secret=${twoKey}&issuer=Gleyde%20Marketing`;
+  const qrPx = await two.evaluate(() => { const c = document.querySelector('#ts-qr'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: Array.from(d.data) }; });
+  assert.equal(jsQR(Uint8ClampedArray.from(qrPx.data), qrPx.w, qrPx.h)?.data, twoLink, 'the QR code on the page scans to the setup link for this key');
+  assert.equal(await two.getAttribute('#ts-open', 'href'), twoLink);
+  assert.equal(await env.DB.prepare("SELECT totp_secret FROM users WHERE email = 'tristan@gleyde.test'").first('totp_secret'), null, 'not on until a first code');
+  await two.locator('#two-step').scrollIntoViewIfNeeded();
+  await two.screenshot({ path: out + 'cc-two-step-scan.png' });
+  await two.fill('#ts-code', await notTheCode(twoKey)); await two.click('#two-step-confirm button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  await two.fill('#ts-code', await appCode(twoKey)); await two.click('#two-step-confirm button[type=submit]');
+  await two.waitForSelector('#ts-codes');
+  const twoCodes = await two.locator('#ts-codes code').allTextContents();
+  assert.equal(twoCodes.length, 10);
+  assert.ok(twoCodes.every((c) => /^[a-hjkmnp-z2-9]{5}-[a-hjkmnp-z2-9]{5}$/.test(c)));
+  assert.ok(await two.isDisabled('#ts-done'), 'Done waits for the tick');
+  await two.screenshot({ path: out + 'cc-two-step-codes.png' });
+
+  log('2-step sign-in: closing the box while the recovery codes show asks first');
+  await two.keyboard.press('Escape');
+  await two.waitForSelector('#ask[open]');
+  assert.match(await two.textContent('#ask-title'), /Close without saving your recovery codes/);
+  await two.click('#ask-no');
+  await two.click('#dlg-close'); await two.waitForSelector('#ask[open]'); await two.click('#ask-no');
+  assert.ok(await two.locator('#dlg').evaluate((d) => d.open), 'still open, codes still there');
+  assert.equal((await two.locator('#ts-codes code').allTextContents()).join(), twoCodes.join());
+  await two.check('#ts-saved'); await two.click('#ts-done');
+  await two.waitForSelector('#two-step-off');
+  assert.match(await two.textContent('#two-step-state'), /On.*10 recovery codes left/);
+  await two.click('#dlg-close');
+  assert.ok(!(await two.locator('#dlg').evaluate((d) => d.open)), 'closes without asking once the codes are saved');
+  // the reminder leaves Home once the codes are saved (Home is redrawn behind the box)
+  await two.waitForFunction(() => /Needs you/.test(document.querySelector('#view').textContent) && !/2-step sign-in is off/.test(document.querySelector('#view').textContent));
+  const twoRow = await env.DB.prepare("SELECT totp_secret, recovery_codes FROM users WHERE email = 'tristan@gleyde.test'").first();
+  assert.equal(twoRow.totp_secret, twoKey);
+  assert.ok(twoCodes.every((c) => !twoRow.recovery_codes.includes(c) && !twoRow.recovery_codes.includes(c.replace('-', ''))), 'recovery codes are stored only as hashes');
+  await admin.goto(url + '/team/#/team');
+  await admin.waitForSelector('tr:has-text("Tristan Kerr")');
+  assert.match(await admin.textContent('tr:has-text("Tristan Kerr")'), /Active · 2-step sign-in on/, 'the other owner sees that it is on');
+  assert.match(await admin.textContent('tr:has-text("Sam Eyde III")'), /Active · 2-step sign-in off/);
+
+  log('2-step sign-in: the password alone no longer signs in; a code from the app does, once');
+  await twoSignOut();
+  assert.ok(await two.isHidden('#l-code-wrap'), 'no code box until the password is right');
+  await twoSignIn();
+  await two.waitForSelector('#l-code-wrap:not([hidden])');
+  assert.match(await two.textContent('#login-status'), /Enter the 6-digit code from your authenticator app/);
+  assert.doesNotMatch(await two.getAttribute('#login-status', 'class'), /error/, 'asking for the code is not shown as a mistake');
+  assert.equal(await two.evaluate(() => document.activeElement.id), 'l-code');
+  assert.ok(await two.isHidden('#app'));
+  await two.fill('#l-code', await notTheCode(twoKey)); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#login-status.error');
+  assert.match(await two.textContent('#login-status'), /not right/);
+  await two.screenshot({ path: out + 'cc-two-step-sign-in.png' });
+  await two.fill('#l-code', await appCode(twoKey)); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#app:not([hidden])');
+  assert.ok(!(await two.locator('#dlg').evaluate((d) => d.open)));
+
+  log('2-step sign-in: a recovery code signs in once, and the page says how many are left');
+  await twoSignOut();
+  await twoSignIn();
+  await two.waitForSelector('#l-code-wrap:not([hidden])');
+  await two.click('#l-code-swap');
+  assert.equal(await two.textContent('#l-code-label'), 'Recovery code');
+  assert.equal(await two.getAttribute('#l-code', 'inputmode'), 'text', 'letters can be typed on a phone');
+  await two.fill('#l-code', twoCodes[4].toUpperCase().replace('-', ' ')); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#recovery-used');
+  assert.match(await two.textContent('#dlg-body'), /You have 9 recovery codes left/);
+  await two.click('#recovery-used button:has-text("Open 2-step sign-in")');
+  await two.waitForSelector('#two-step-off');
+  assert.match(await two.textContent('#two-step-state'), /9 recovery codes left/);
+
+  log('2-step sign-in: turning it off takes the password and a code');
+  await two.click('#two-step-off');
+  await two.fill('#ts-pw', SEED_PASSWORD); await two.fill('#ts-code', await notTheCode(twoKey)); await two.click('#two-step-off-form button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  assert.ok(await env.DB.prepare("SELECT totp_secret FROM users WHERE email = 'tristan@gleyde.test'").first('totp_secret'), 'still on after a wrong code');
+  await two.fill('#ts-code', await appCode(twoKey)); await two.click('#two-step-off-form button[type=submit]');
+  await two.waitForSelector('#two-step-on');
+  assert.match(await two.textContent('#two-step'), /2-step sign-in is off\. Your password alone signs you in again/);
+  assert.deepEqual(Object.values(await env.DB.prepare("SELECT totp_secret, totp_pending, totp_last_step, totp_on_at, recovery_codes FROM users WHERE email = 'tristan@gleyde.test'").first()), [null, null, null, null, null]);
+  await admin.goto(url + '/team/#/activity');
+  await admin.waitForSelector('text=Who changed what');
+  const twoLog = await admin.textContent('#view tbody');
+  for (const line of ['Turned on 2-step sign-in', 'Signed in with a recovery code', 'Turned off 2-step sign-in']) assert.ok(twoLog.includes(line), `the activity log shows: ${line}`);
+  assert.ok(!twoLog.includes(twoKey) && twoCodes.every((c) => !twoLog.includes(c)), 'and never the key or a code');
+  await two.context().close();
 
   assert.deepEqual(problems, [], 'console errors or CSP violations');
   console.log('\ne2e passed');
