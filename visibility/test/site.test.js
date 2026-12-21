@@ -18,7 +18,7 @@ const html = readFileSync(new URL('index.html', pub), 'utf8');
 const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('the number of checks named on the page is real: it matches the code', () => {
-  assert.match(html, new RegExp(`${ALL_CHECKS.length} real checks`));
+  assert.match(html, new RegExp(`${ALL_CHECKS.length} individual checks`));
   assert.doesNotMatch(html, /fact-strip/);
 });
 

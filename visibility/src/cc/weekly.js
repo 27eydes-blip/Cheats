@@ -165,11 +165,11 @@ export function weeklyEmail(d, siteUrl = BRAND.siteUrl) {
   const ink = '#0f172a', muted = '#64748b', line = '#e2e8f0', blue = '#2563eb';
   const cell = `padding:8px 10px;border-bottom:1px solid ${line};`;
   const sm = `padding:8px 5px;border-bottom:1px solid ${line};text-align:right;`; // narrow number cells, so 6 columns fit a phone
-  const html = `<!doctype html><html><body style="margin:0;-webkit-text-size-adjust:100%;background:#f8fafc;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${ink}">
+  const html = `<!doctype html><html><body style="margin:0;-webkit-text-size-adjust:100%;background:#f8fafc;font-family:'Times New Roman',Times,serif;font-size:17px;color:${ink}">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
 <p style="margin:0;color:${blue};font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase">${e(BRAND.division)} weekly numbers</p>
 <h1 style="margin:4px 0 16px;font-size:22px">${e(d.label)}</h1>
-<table role="presentation" style="width:100%;border-collapse:collapse;background:#fff;border:1px solid ${line};border-radius:12px">
+<table role="presentation" style="width:100%;border-collapse:collapse;background:#fff;border:1px solid ${line};border-radius:4px">
 ${lines.map(([k, v, c]) => `<tr><td style="${cell}">${e(k)}</td><td style="${cell}text-align:right;font-weight:700;font-size:18px">${e(v)}</td><td style="${cell}color:${muted};font-size:13px">${e(c)}</td></tr>`).join('\n')}
 </table>
 <ul style="margin:16px 0;padding-left:20px;line-height:1.6">${notes.map((x) => `<li>${e(x)}</li>`).join('')}</ul>
@@ -178,7 +178,7 @@ ${w.callers.length ? `<table style="width:100%;border-collapse:collapse;backgrou
 <tr style="color:${muted};text-align:left"><th style="${cell}">Caller</th><th style="${sm}">Dials</th><th style="${sm}">Convos</th><th style="${sm}">Booked</th><th style="${sm}">Held</th><th style="${sm}">Closed</th></tr>
 ${w.callers.map((c) => `<tr><td style="${cell}">${e(c.name)}</td><td style="${sm}">${c.dials}</td><td style="${sm}">${c.conversations}</td><td style="${sm}">${c.booked}</td><td style="${sm}">${c.held}</td><td style="${sm}">${c.closes}</td></tr>`).join('\n')}
 </table>` : `<p style="color:${muted}">No active callers last week.</p>`}
-<p style="margin:24px 0"><a href="${e(link)}" style="background:${blue};color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600">Open the Command Center</a></p>
+<p style="margin:24px 0"><a href="${e(link)}" style="background:${blue};color:#fff;text-decoration:none;padding:10px 16px;border-radius:4px">Open the Command Center</a></p>
 <p style="color:${muted};font-size:12px">For the owners only. Sent from the Command Center by ${e(BRAND.division)}, ${e(BRAND.company)}.</p>
 </div></body></html>`;
   return { subject, text, html };

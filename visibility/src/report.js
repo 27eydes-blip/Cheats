@@ -89,7 +89,6 @@ export function reportHtml(m, token, opts = {}) {
 <title>${sample ? 'Our own AI Visibility Report' : `AI Visibility Report: ${e(m.business)}`} | Gleyde Marketing</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/report.css">
 </head>
 <body class="report">

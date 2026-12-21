@@ -3,11 +3,17 @@
 
 import { priceLine } from './report.js';
 
-// Helvetica advance widths (1/1000 em) for ASCII 32..126, from the standard AFM.
-const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
-  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
-const FONT_SCALE = { F1: 1, F2: 1.07, F3: 1.07 }; // Helvetica, Helvetica-Bold, Helvetica-Bold for headings (approximate)
+// Times advance widths (1/1000 em) for ASCII 32..126, from the standard AFM: Times-Roman, then
+// Times-Bold. The report is set in Times, the company's document typeface.
+const TR = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444,
+  921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500,
+  333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541];
+const TB = [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
+  930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500,
+  333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520];
+const WIDTHS = { F1: TR, F2: TB, F3: TB }; // Times-Roman, Times-Bold, Times-Bold for headings
+// Times runs smaller than a sans face at the same point size, so every size is drawn a little larger.
+const SIZE_SCALE = 1.08;
 
 const WIN = { '’': 0x92, '‘': 0x91, '“': 0x93, '”': 0x94, '–': 0x96, '—': 0x97, '…': 0x85, '•': 0x95, '€': 0x80, '™': 0x99 };
 // unicode -> WinAnsi byte string
@@ -26,8 +32,9 @@ function winAnsi(s) {
 
 export function textWidth(s, font, size) {
   let w = 0;
-  for (const ch of winAnsi(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c <= 126 ? HW[c - 32] : 556; }
-  return (w * size * (FONT_SCALE[font] || 1)) / 1000;
+  const table = WIDTHS[font] || TR;
+  for (const ch of winAnsi(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c <= 126 ? table[c - 32] : 500; }
+  return (w * size * SIZE_SCALE) / 1000;
 }
 
 export function wrap(s, font, size, maxW) {
@@ -95,7 +102,7 @@ export class Pdf {
     this.ops.push(`${rgb(letter)} RG ${(5.4 * k).toFixed(2)} w 1 J 1 j ${parts.join(' ')} S 0 J 0 j`);
   }
   text(x, y, s, { font = 'F1', size = 10, color = '#1f2d44' } = {}) {
-    this.ops.push(`BT /${font} ${size} Tf ${rgb(color)} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc(s)}) Tj ET`);
+    this.ops.push(`BT /${font} ${(size * SIZE_SCALE).toFixed(2)} Tf ${rgb(color)} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc(s)}) Tj ET`);
   }
   // wrapped paragraph at the cursor
   para(s, { font = 'F1', size = 10, color = '#1f2d44', x = this.M, width = this.W - 2 * this.M, lead = 1.38, after = 6 } = {}) {
@@ -109,11 +116,8 @@ export class Pdf {
   heading(s) {
     this.ensure(60);
     this.y -= 18;
-    this.rect(this.M, this.y - 17, 3, 14, '#2f6bd6');
-    this.text(this.M + 12, this.y - 15, s.toUpperCase(), { font: 'F3', size: 15, color: '#1f2d44' });
-    this.y -= 24;
-    this.line(this.M, this.y, this.W - this.M, this.y, '#dfe9f6');
-    this.y -= 6;
+    this.text(this.M, this.y - 15, s, { font: 'F3', size: 16, color: '#1f2d44' });
+    this.y -= 28;
   }
   footer() {
     if (this.footerText) this.text(this.M, 28, this.footerText, { size: 7.5, color: '#55647d' });
@@ -124,7 +128,7 @@ export class Pdf {
     const objs = [];
     const add = (s) => { objs.push(s); return objs.length; };
     const catalog = add(''), pagesId = add('');
-    const fonts = { F1: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'), F2: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'), F3: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>') };
+    const fonts = { F1: add('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>'), F2: add('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>'), F3: add('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>') };
     const fontRes = `<< ${Object.entries(fonts).map(([k, v]) => `/${k} ${v} 0 R`).join(' ')} >>`;
     const kids = [];
     for (const ops of this.pages) {
