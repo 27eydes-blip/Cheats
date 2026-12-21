@@ -2,17 +2,23 @@
 // Run `node scripts/pages.mjs`, then `npm run build` (which puts the current CSS link in each page).
 // Rules for this text: say only what is true, never promise rankings or AI mentions, no prices here
 // (prices live in src/config.js and show on the home page), and keep each page's FAQ markup equal
-// to its visible questions (the generator does that for you).
+// to its visible questions (the generator does that for you). The one exception is the New Year rate
+// note at the top of every page (PROMO_NOTE): built from src/config.js, and removed by the Worker
+// (src/worker.js) once the rate ends.
 
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NEW_YEAR_RATE, PACKAGES } from '../src/config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://gleydemarketing.com';
 const ORG = `${SITE}/#org`;
 
 export const CITY = 'East Lansing';
+// New Year rate note (Tristan, 2026-12-21: show the Jan 31 deadline everywhere). data-promo: gone after the end.
+const NY_FROM = Math.min(...PACKAGES.map((p) => NEW_YEAR_RATE.monthly[p.id]).filter(Number.isFinite));
+export const PROMO_NOTE = `<p class="promo-note" data-promo><b>${NEW_YEAR_RATE.name}:</b> sign by ${NEW_YEAR_RATE.endsLabel} and pay from $${NY_FROM.toLocaleString('en-US')} a month, kept for as long as you stay. <a href="/#plans">See the plans</a></p>`;
 // our official profiles: shown in every footer and in the home page markup (sameAs)
 export const PROFILES = [
   ['YouTube', 'https://www.youtube.com/@gleydemarketing'],
@@ -192,6 +198,7 @@ ${ld(data)}
   </div>
 </header>
 <main id="main" class="wrap prose page">
+${PROMO_NOTE}
 ${body}
 </main>
 ${footer()}

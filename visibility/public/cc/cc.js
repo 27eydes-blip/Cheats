@@ -486,6 +486,7 @@ async function viewHome(view) {
         el('p', { class: 'muted m-0' }, `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet.'} · ${plural(h.openLeads, 'lead')} left to call · `, el('a', { href: '#/niche', id: 'change-niche', text: h.niche ? 'Change niche' : 'Pick a niche' }))),
       el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
       discordCard(),
+      newYearCard(),
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
@@ -513,6 +514,7 @@ async function viewHome(view) {
   put(view,
     el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/allleads', text: 'Open all leads' })),
     discordCard(),
+    newYearCard(),
     el('div', { class: 'home-grid' },
       totals('Today', h.today), totals('This week', h.week),
       card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
@@ -526,6 +528,16 @@ async function viewHome(view) {
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
       card('Upcoming meetings', upcomingList(h.upcoming, true)),
       teamGoal, weeklyCard()), discordLink());
+}
+
+// Owners only, while the New Year rate is on: the deadline and the rate, so the closing call quotes it
+// right. Callers never see it (they never mention a price, a plan or a deal).
+function newYearCard() {
+  const ny = CFG.newYear;
+  if (!ny) return null;
+  const left = ny.daysLeft === 0 ? 'last day today' : plural(ny.daysLeft, 'day') + ' left';
+  return el('section', { class: 'home-card wide promo-card', id: 'new-year-card' }, el('h2', { text: `${ny.name}: sign by ${ny.endsLabel} (${left})` }),
+    el('p', { class: 'm-0', text: `${ny.plans.map((x) => `${x.name} $${x.rate.toLocaleString('en-US')} (full $${x.full.toLocaleString('en-US')})`).join(' · ')} a month, plus the setup fee. Clients who sign by ${ny.endsLabel} keep that rate for as long as they stay. From the next day new clients pay full price.` }));
 }
 
 // The owners' weekly numbers email: sent only when an owner presses a button here, never on a timer

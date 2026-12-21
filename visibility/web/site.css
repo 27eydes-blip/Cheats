@@ -1294,3 +1294,10 @@ select option { color: var(--ink); background: #fff; }
 /* the client agreement page: plain bordered tables that scroll sideways on narrow phones */
 .agreement table { width: 100%; border-collapse: collapse; margin: 1rem 0; display: block; overflow-x: auto; }
 .agreement th, .agreement td { border: 1px solid rgba(127, 127, 127, .35); padding: .5rem .7rem; text-align: left; }
+
+/* New Year rate note at the top of the plain pages (about, services, privacy, agreement, 404) and in the
+   booking section. Each carries data-promo, so the Worker removes it once the rate ends. */
+.promo-note { margin: 0 0 1.4rem; padding: .7rem 1rem; border-radius: 14px; border: 1px solid #F2C46D; background: #FFF7E6; color: #5A3B00; font-size: .95rem; line-height: 1.5; }
+.promo-note b { color: #3D2800; }
+.promo-note a { color: #1D4FE0; font-weight: 600; }
+.book-promo { margin-top: .6rem; }

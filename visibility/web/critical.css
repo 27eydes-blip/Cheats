@@ -438,3 +438,8 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
    (DejaVu Sans on many Linux and Android builds) never lays the page out wider than the screen. */
 .p-mail { max-width: 100%; }
 .p-mail span { overflow-wrap: anywhere; }
+/* New Year rate line under the hero buttons (removed by the Worker and app.js once the rate ends) */
+.hero-promo { margin: .9rem 0 0; max-width: 36rem; }
+.hero-promo a { display: inline-block; padding: .55rem .9rem; border-radius: 14px; border: 1px solid #F2C46D; background: #FFF7E6; color: #5A3B00; font-size: .92rem; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+.hero-promo a:hover { border-color: #E0A33A; }
+.hero-promo b { color: #3D2800; }

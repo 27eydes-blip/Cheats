@@ -102,6 +102,15 @@ const easternDay = (t) => Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZ
 export const newYearDaysLeft = (now = Date.now()) => (newYearRateOn(now) ? Math.round((easternDay(NEW_YEAR_RATE.endsAt - 1) - easternDay(now)) / 86400000) : null);
 // what a client who signs now pays each month for a package
 export const monthlyNow = (pkg, now = Date.now()) => (newYearRateOn(now) && NEW_YEAR_RATE.monthly[pkg.id] != null ? NEW_YEAR_RATE.monthly[pkg.id] : pkg.monthly);
+// While the New Year rate is on, one line for prospect emails (free check results, booking
+// confirmations, meeting reminders) that says when it ends and how many days are left; '' from Feb 1.
+export function newYearLine(now = Date.now()) {
+  const days = newYearDaysLeft(now);
+  if (days == null) return '';
+  const from = Math.min(...PACKAGES.map((p) => monthlyNow(p, now)).filter(Number.isFinite));
+  const left = days === 0 ? 'last day today' : `${days} day${days === 1 ? '' : 's'} left`;
+  return `${NEW_YEAR_RATE.name}: plans from $${from.toLocaleString('en-US')} a month if you sign by ${NEW_YEAR_RATE.endsLabel} (${left}), and you keep that rate for as long as you stay with us.`;
+}
 
 // Phase 3: payout split per closed deal, in percent of the deal amount entered by an admin.
 // DRAFT: pending the written agreement between the partners. Must add up to 100.

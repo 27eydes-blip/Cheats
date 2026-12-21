@@ -249,7 +249,10 @@ test('About and service pages: generated, current, safe for the CSP, FAQ markup 
     assert.match(file, /src="\/brand\/logo\.svg"/);
     assert.ok(sitemap.includes(`https://gleydemarketing.com${p.path}<`), `${p.path} in the sitemap`);
     assert.ok(llms.includes(`https://gleydemarketing.com${p.path})`), `${p.path} in llms.txt`);
-    assert.doesNotMatch(file, /\$\d|\b(we|i) guarantee|guaranteed (to rank|rankings|results|#1|page one)/i, `${p.path}: no prices or promises`);
+    // the only price is the New Year rate note (data-promo, removed by the Worker once the rate ends)
+    assert.match(file, /<p class="promo-note" data-promo><b>New Year rate:<\/b> sign by January 31, 2027 and pay from \$500 a month/, `${p.path}: New Year rate note`);
+    const rest = file.replace(/<p class="promo-note" data-promo>[\s\S]*?<\/p>/, '');
+    assert.doesNotMatch(rest, /\$\d|\b(we|i) guarantee|guaranteed (to rank|rankings|results|#1|page one)/i, `${p.path}: no prices or promises`);
     const ld = JSON.parse(file.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
     if (faq) {
@@ -303,4 +306,26 @@ test('one look everywhere: extra pages share the top links and Book a meeting; F
   }
   assert.match(faq, /<span data-promo>[^<]*Sign by January 31, 2027/, 'the New Year sentence disappears with the offer');
   assert.doesNotMatch(html + llms, /founding rate/i);
+});
+
+test('the New Year rate deadline shows on every public page and in the booking section (Tristan, Dec 21 2026)', async () => {
+  const { PACKAGES, NEW_YEAR_RATE } = await import('../src/config.js');
+  const from = `$${Math.min(...PACKAGES.map((p) => NEW_YEAR_RATE.monthly[p.id])).toLocaleString('en-US')}`;
+  assert.equal(NEW_YEAR_RATE.endsLabel, 'January 31, 2027');
+  const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf('</section>', html.indexOf('<section class="hero"')));
+  assert.match(hero, new RegExp(`<p class="hero-promo" data-promo><a href="#plans"><b>New Year rate:</b> sign by January 31, 2027 and pay from \\${from} a month`));
+  const book = html.slice(html.indexOf('<section id="book"'), html.indexOf('</section>', html.indexOf('<section id="book"')));
+  assert.match(book, /data-promo><b>New Year rate:<\/b> businesses that sign by January 31, 2027 pay from \$500 a month/);
+  for (const p of ['privacy/index.html', '404.html', 'about/index.html', 'services/index.html']) {
+    const page = readFileSync(new URL(p, pub), 'utf8');
+    assert.match(page, new RegExp(`<p class="promo-note" data-promo><b>New Year rate:</b> sign by January 31, 2027 and pay from \\${from} a month`), `${p} shows the deadline`);
+  }
+  // every New Year line on the public pages carries data-promo (so it is removed after Jan 31), except the
+  // agreement, whose terms say what applies to clients who accepted by then
+  for (const p of ['index.html', 'privacy/index.html', '404.html', 'about/index.html']) {
+    const page = readFileSync(new URL(p, pub), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+    const lines = page.split('\n').filter((l) => /New Year rate/.test(l));
+    assert.ok(lines.length > 0);
+    for (const l of lines) assert.match(l, /data-promo/, `${p}: ${l.slice(0, 80)}`);
+  }
 });

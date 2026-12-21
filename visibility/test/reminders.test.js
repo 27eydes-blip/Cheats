@@ -206,3 +206,13 @@ test('/m/<token>: cancel, a missed call can be rebooked, too many moves, unknown
     assert.equal((await worker.fetch(new Request(BASE + '/m/nosuchtokennosuchtoken00'), env, ctx)).status, 404);
   } finally { mail.restore(); }
 });
+
+test('reminders carry the New Year rate deadline while it is on, and drop it after Jan 31, 2027', () => {
+  const m = { starts_at: Date.UTC(2027, 0, 12, 23), prospect_name: 'Dana', video_link: 'https://meet.google.com/abc-defg-hij', manage_token: 'tok_tok_tok_tok_tok_tok_tok', prospect_tz: 'America/New_York' };
+  const on = reminderEmail('day', m, { now: m.starts_at - 24 * HOUR, base: BASE });
+  assert.match(on.text, /New Year rate: plans from \$500 a month if you sign by January 31, 2027 \(20 days left\)/);
+  assert.match(on.html, /New Year rate: plans from \$500 a month if you sign by January 31, 2027/);
+  const late = { ...m, starts_at: Date.UTC(2027, 1, 3, 18) };
+  const off = reminderEmail('hour', late, { now: late.starts_at - HOUR, base: BASE });
+  assert.doesNotMatch(off.text + off.html, /New Year/);
+});
