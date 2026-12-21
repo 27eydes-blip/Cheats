@@ -165,7 +165,7 @@ export function weeklyEmail(d, siteUrl = BRAND.siteUrl) {
   const ink = '#0f172a', muted = '#64748b', line = '#e2e8f0', blue = '#2563eb';
   const cell = `padding:8px 10px;border-bottom:1px solid ${line};`;
   const sm = `padding:8px 5px;border-bottom:1px solid ${line};text-align:right;`; // narrow number cells, so 6 columns fit a phone
-  const html = `<!doctype html><html><body style="margin:0;-webkit-text-size-adjust:100%;background:#f8fafc;font-family:'Times New Roman',Times,serif;font-size:17px;color:${ink}">
+  const html = `<!doctype html><html><body style="margin:0;-webkit-text-size-adjust:100%;background:#f8fafc;font-family:Inter,Arial,Helvetica,sans-serif;color:${ink}">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
 <p style="margin:0;color:${blue};font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase">${e(BRAND.division)} weekly numbers</p>
 <h1 style="margin:4px 0 16px;font-size:22px">${e(d.label)}</h1>

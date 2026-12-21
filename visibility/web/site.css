@@ -1303,14 +1303,14 @@ select option { color: var(--ink); background: #fff; }
 .book-promo { margin-top: .6rem; }
 
 /* ---------- formal look (2026-12-21): the company's document style, on every page ----------
-   Continues the block of the same name in critical.css: Times New Roman everywhere, clear bold
+   Continues the block of the same name in critical.css: Inter everywhere, clear bold
    headings, no ruled lines under headings, crisp corners, no shadows, italic for subtitles and
    footers. The logo and the colours stay as they were (Tristan, 2026-12-21). This block only
    restyles; it adds no motion. */
-.kicker, .eyebrow, .kicker.on-dark { font: 400 1.02rem/1 var(--display); font-variant: small-caps; text-transform: none; letter-spacing: .12em; }
+.kicker, .eyebrow, .kicker.on-dark { font: 600 .8rem/1 var(--display); letter-spacing: .12em; text-transform: uppercase; }
 section > .wrap > h2, .contact-head h2 { font-size: clamp(1.9rem, 5vw, 2.6rem); }
 .page > h1, .prose h1 { font-size: clamp(2rem, 6vw, 2.8rem); font-weight: 700; }
-.section-intro, .page > .lead { font-size: 1.15rem; font-style: italic; }
+.section-intro, .page > .lead { font-size: 1.08rem; }
 .prose h2, .page > h2 { font-size: 1.6rem; }
 .prose h3 { font-size: 1.25rem; }
 
@@ -1318,34 +1318,26 @@ section > .wrap > h2, .contact-head h2 { font-size: clamp(1.9rem, 5vw, 2.6rem); 
 .tile, .plan, .how-steps li, .glass-panel, .faq details, .faq details:hover, .qa, .service-list li, .link-list a, .plan-tabs, .plan-tab, .proof-list li, .form-panel, .form-card { border-radius: 4px; box-shadow: none; }
 .faq details[open], .qa[open] { box-shadow: none; }
 .service-list li:hover, .link-list a:hover { transform: none; }
-.faq summary, .qa summary { font: 700 1.15rem/1.35 var(--display); }
+.faq summary, .qa summary { font: 600 1.05rem/1.35 var(--display); }
 .faq summary::after, .qa summary::after, .service-list li::after { border-radius: 4px; }
 .qa summary:focus-visible { border-radius: 4px; }
-.link-list a { font-weight: 400; font-size: 1.02rem; }
-.tile h3 { font-size: 1.2rem; }
+.link-list a { font-weight: 500; }
+.tile h3 { font-size: 1.08rem; }
 .ico { border-radius: 4px; }
-.step-n { font: 400 1rem/1 var(--display); font-variant: small-caps; letter-spacing: .1em; }
+.step-n { font: 600 .85rem/1 var(--display); letter-spacing: .1em; }
 .how-steps li::before { display: none; }
-.how-steps h3 { font-size: 1.35rem; font-weight: 700; }
-.how-steps p, .tile p, .proof-list li, .slot-note, .hint, .contact-head p { font-size: 1.05rem; line-height: 1.5; }
-.proof-list b { font-weight: 700; font-size: 1.12rem; }
-.proof-list li a { font-weight: 400; }
+.how-steps h3 { font-size: 1.2rem; font-weight: 700; }
+.proof-list b { font-weight: 700; }
 
 /* plans */
-.plan-tag { border-radius: 2px; font: 400 .9rem/1.4 var(--display); font-variant: small-caps; letter-spacing: .1em; }
-.plan h3 { font-size: 1.55rem; }
-.plan-for { font-style: italic; font-size: 1.02rem; }
-.plan-price b { font: 700 2.5rem/1 var(--display); letter-spacing: 0; }
-.plan-price span, .plan-ny { font-weight: 400; }
-.plan-sub { font-weight: 700; font-size: 1.05rem; border-top: 0; padding-top: 0; margin-top: 1.3rem; }
-.plan-carry { border-top: 0; padding-top: 0; margin-top: 1.3rem; font-weight: 400; font-style: italic; }
-.plan-list li, .plan-setup, .plan-save { font-size: 1.02rem; }
-.plan-list .step-n { border-radius: 2px; font-weight: 400; font-size: .85rem; }
-.plan-tab { font: 400 1.02rem/1 var(--display); }
+.plan-tag { border-radius: 2px; font: 600 .75rem/1.5 var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.plan h3 { font-size: 1.4rem; }
+.plan-price b { font: 700 2.4rem/1 var(--display); letter-spacing: -.02em; }
+.plan-sub { font-weight: 700; font-size: .95rem; border-top: 0; padding-top: 0; margin-top: 1.3rem; }
+.plan-carry { border-top: 0; padding-top: 0; margin-top: 1.3rem; font-weight: 500; font-style: italic; }
+.plan-list .step-n { border-radius: 2px; }
 
 /* footer */
-.site-footer { font-size: 1rem; }
-.site-footer nav a { font-weight: 400; }
 .site-footer p { font-style: italic; }
 
 /* tables: pale blue header row, like the fee table in the Company Overview */
@@ -1354,20 +1346,13 @@ th { background: var(--ice-2); font-weight: 700; text-align: left; }
 th, td { border: 1px solid var(--ice-2); padding: .45rem .6rem; }
 
 /* forms, the booking calendar and the example viewer */
-label { font-weight: 700; font-size: 1.02rem; }
-label.check { font-weight: 400; }
-.form-panel :is(input, select, textarea), .form-card :is(input, select, textarea) { border-radius: 4px; font-family: var(--body); font-size: 1.05rem; }
-.cal-month, .cal-day { font: 700 1.12rem/1.2 var(--display); }
-.cal-head { font-weight: 400; font-variant: small-caps; text-transform: none; letter-spacing: .08em; font-size: .95rem; }
-.cal-cell, .slot { border-radius: 4px; font: 400 1.02rem/1.2 var(--body); }
+.form-panel :is(input, select, textarea), .form-card :is(input, select, textarea) { border-radius: 4px; font-family: var(--body); }
+.cal-cell, .slot { border-radius: 4px; }
 .sc-tabs { border-radius: 4px; box-shadow: none; }
 .sc-pill { border-radius: 2px; background: var(--blue); box-shadow: none; }
-.sc-tab { border-radius: 2px; font: 400 1.02rem/1.1 var(--display); }
+.sc-tab { border-radius: 2px; }
 .sc-tab[aria-selected="true"] svg { transform: none; }
 .sc-win, .sc-url, .sc-stat, .sc-was { border-radius: 4px; box-shadow: none; }
 .sc-stat { background: #fff; border-color: var(--ice-2); }
 .sc-stat:hover { transform: none; box-shadow: none; }
-.sc-k, .sc-url { font-size: .95rem; }
 .sc-v b { font-weight: 700; background: none; color: var(--blue-d); }
-.sc-v small, .sc-was { font-weight: 400; }
-.sc-was { font-size: .9rem; }
