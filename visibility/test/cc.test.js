@@ -75,6 +75,17 @@ test('auth: no cookie, wrong password, logout', async () => {
   assert.equal((await api('alex', 'GET', '/me')).body.user.role, 'caller');
   assert.match((await api('alex', 'GET', '/me')).body.config.discordUrl, /^https:\/\/discord\.gg\//, 'signed-in users get the Discord invite');
   assert.equal((await api('nobody', 'GET', '/me')).body.config, undefined, 'and nobody else does');
+  // New Year rate card on Home: owners only (callers never mention a price, a plan or a deal)
+  {
+    const { newYearRateOn } = await import('../src/config.js');
+    assert.equal((await api('alex', 'GET', '/me')).body.config.newYear, undefined, 'callers do not get the New Year rate');
+    const ny = (await api('sam', 'GET', '/me')).body.config.newYear;
+    if (newYearRateOn()) {
+      assert.equal(ny.endsLabel, 'January 31, 2027');
+      assert.ok(Number.isInteger(ny.daysLeft) && ny.daysLeft >= 0);
+      assert.deepEqual(ny.plans.map((x) => x.rate), [500, 1000, 2000]);
+    } else assert.equal(ny, undefined, 'gone after Jan 31, 2027');
+  }
   assert.equal((await api('alex', 'POST', '/logout', {})).status, 200);
   assert.equal((await api('alex', 'GET', '/me')).status, 401, 'session deleted server-side');
   const raw = await env.DB.prepare('SELECT token_hash FROM sessions LIMIT 1').first('token_hash');

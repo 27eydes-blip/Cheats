@@ -839,3 +839,7 @@ tr.tax-done td { opacity: .6; }
 }
 .confirm-live { display: flex; align-items: center; gap: .6rem; }
 .confirm-live input { width: 1.3rem; height: 1.3rem; min-height: 0; flex: none; }
+
+/* New Year rate reminder on the owners' Home (only while the rate is on) */
+.promo-card { margin: 0 0 1rem; border-color: #F2C46D; background: #FFF9EC; }
+.promo-card h2 { font-size: 1.05rem; margin: 0 0 .35rem; }

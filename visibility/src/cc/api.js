@@ -17,7 +17,7 @@ import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { ensureReminderSchema, newManageToken, manageUrl } from '../reminders.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
+import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
@@ -207,6 +207,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+        // owners only: callers never mention a price, a plan or a deal (script.js)
+        ...(admin && newYearDaysLeft() != null ? { newYear: { name: NEW_YEAR_RATE.name, endsLabel: NEW_YEAR_RATE.endsLabel, daysLeft: newYearDaysLeft(), plans: PACKAGES.filter((x) => NEW_YEAR_RATE.monthly[x.id] != null).map((x) => ({ name: x.name, rate: NEW_YEAR_RATE.monthly[x.id], full: x.monthly })) } } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -928,7 +930,7 @@ We will send you a reminder the day before and an hour before the call.
 
 Need a different time? Pick one here: ${manageUrl(base, manageToken)}
 
-${BRAND.division}
+${newYearLine() ? `${newYearLine()}\n\n` : ''}${BRAND.division}
 ${BRAND.company}
 ${BRAND.contactEmail}`;
   const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.meetingWith}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video, prospect: { email, name } });

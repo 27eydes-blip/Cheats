@@ -10,7 +10,7 @@ import { meetingRoom } from './google.js';
 import { slots } from './cc/api.js';
 import { siteUrl } from './public.js';
 import { alertLater, clean, fmtAlertTime } from './discord.js';
-import { BRAND, LIMITS, MEETINGS } from './config.js';
+import { BRAND, LIMITS, MEETINGS, newYearLine } from './config.js';
 import { ensureReminderSchema, newManageToken, manageUrl } from './reminders.js';
 
 // booked_by for a meeting the prospect booked on the website (no caller gets credit for it)
@@ -90,7 +90,7 @@ We will send you a reminder the day before and an hour before the call.
 
 Need a different time? Pick one here: ${manageUrl(siteUrl(env, req), manageToken)}
 
-${BRAND.division}
+${newYearLine() ? `${newYearLine()}\n\n` : ''}${BRAND.division}
 ${BRAND.company}
 ${BRAND.contactEmail}`;
 

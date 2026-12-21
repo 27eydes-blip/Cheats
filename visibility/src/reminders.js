@@ -11,7 +11,7 @@
 // rule (Dec 19 2026) does not cover them. Cost: one indexed D1 read every 10 minutes, plus two small
 // writes and two emails per meeting.
 
-import { BRAND, LIMITS, MEETINGS, REMINDERS } from './config.js';
+import { BRAND, LIMITS, MEETINGS, REMINDERS, newYearLine } from './config.js';
 import { escapeHtml as e, randomToken, enforce, sameOrigin } from './http.js';
 import { sendEmail, emailConfigured } from './email.js';
 import { ics, dayKey } from './cc/calendar.js';
@@ -66,6 +66,7 @@ export function reminderEmail(kind, m, { now = Date.now(), base = BRAND.siteUrl 
     ? `Your ${MEETINGS.lengthMin}-minute call with ${BRAND.meetingWith} starts in about an hour:`
     : `A quick reminder that your ${MEETINGS.lengthMin}-minute call with ${BRAND.meetingWith} is ${dayWord}:`;
   const cantMake = kind === 'hour' ? 'Something came up?' : 'Can’t make it?';
+  const ny = newYearLine(now);
   const text = `${hi}
 
 ${lead}
@@ -75,7 +76,7 @@ ${when}
 Join the Google Meet call here: ${video}
 
 ${cantMake} Pick a new time in one click: ${manage}
-${report ? `\nYour free AI Visibility Report, if you would like to look before we talk:\n${report}\n` : ''}
+${report ? `\nYour free AI Visibility Report, if you would like to look before we talk:\n${report}\n` : ''}${ny ? `\n${ny}\n` : ''}
 ${BRAND.division}
 ${BRAND.company}
 ${BRAND.contactEmail}`;
@@ -95,6 +96,7 @@ ${BRAND.contactEmail}`;
 <p style="margin:0 0 8px;font-weight:700;">${e(cantMake)}</p>
 <p style="margin:0 0 22px;">${btn(manage, 'Pick a new time', false)}</p>
 ${report ? `<p style="margin:0 0 18px;font-size:15px;color:#3D4F6E;">Your free AI Visibility Report, if you would like to look before we talk: <a href="${e(report)}" style="color:#1D4FE0;">open the report</a>.</p>` : ''}
+${ny ? `<p style="margin:0 0 18px;padding:12px 14px;background:#FFF7E6;border-radius:12px;font-size:15px;color:#5A3B00;">${e(ny)}</p>` : ''}
 </td></tr>
 <tr><td style="padding:16px 26px 22px;border-top:1px solid #D6E2F5;font:400 13px/1.6 Arial,Helvetica,sans-serif;color:#3D4F6E;">${e(BRAND.division)}<br>${e(BRAND.company)}<br><a href="mailto:${e(BRAND.contactEmail)}" style="color:#3D4F6E;">${e(BRAND.contactEmail)}</a><br>Video link not working? Copy this into your browser: ${e(video)}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -244,7 +246,7 @@ async function moveMeeting(req, env, ctx, m, start, now) {
     const invite = ics({ uid: `meeting-${m.id}@gleyde-visibility`, sequence: seq, start: slot.start, end: slot.end, summary: `Walkthrough with ${BRAND.division}`, description: `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.meetingWith}.\nVideo: ${m.video_link}`, location: m.video_link, prospect: { email: m.prospect_email, name: m.prospect_name } });
     const manage = manageUrl(siteBase(env), m.manage_token);
     const s = await sendEmail(env, { to: m.prospect_email, replyTo: BRAND.contactEmail, subject: `New time for your call with ${BRAND.division}: ${when}`,
-      text: `Hi${firstWord(m.prospect_name) ? ' ' + firstWord(m.prospect_name) : ''},\n\nYour call with ${BRAND.meetingWith} is now set for:\n\n${when}\n\nJoin the Google Meet call here: ${m.video_link}\n\nNeed to change it again? ${manage}\n\n${BRAND.division}\n${BRAND.company}\n${BRAND.contactEmail}`,
+      text: `Hi${firstWord(m.prospect_name) ? ' ' + firstWord(m.prospect_name) : ''},\n\nYour call with ${BRAND.meetingWith} is now set for:\n\n${when}\n\nJoin the Google Meet call here: ${m.video_link}\n\nNeed to change it again? ${manage}\n\n${newYearLine() ? `${newYearLine()}\n\n` : ''}${BRAND.division}\n${BRAND.company}\n${BRAND.contactEmail}`,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: m.prospect_email,
       subject: `Meeting ${state === 'missed' ? 'rebooked after a no-show' : 'moved'}: ${m.business}, now ${newWhen}`,

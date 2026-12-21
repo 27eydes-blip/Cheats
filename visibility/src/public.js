@@ -6,7 +6,7 @@ import { siteKey } from './cc/checks.js';
 import { currentUser } from './cc/auth.js';
 import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
-import { BRAND, LIMITS, NEW_YEAR_RATE, PACKAGES, monthlyNow, newYearDaysLeft } from './config.js';
+import { BRAND, LIMITS, newYearLine } from './config.js';
 import { timezoneForState } from './compliance.js';
 import { alertLater, clean } from './discord.js';
 
@@ -66,14 +66,8 @@ export async function handleAudit(req, env, ctx, deps = {}) {
 }
 
 // The results email a business gets after a free check when it ticked "Send me my results".
-// While the New Year rate is on, one line says when it ends and how many days are left; gone from Feb 1.
-export function newYearLine(now = Date.now()) {
-  const days = newYearDaysLeft(now);
-  if (days == null) return '';
-  const from = Math.min(...PACKAGES.map((p) => monthlyNow(p, now)));
-  const left = days === 0 ? 'last day today' : `${days} day${days === 1 ? '' : 's'} left`;
-  return `${NEW_YEAR_RATE.name}: plans from $${from.toLocaleString('en-US')} a month if you sign by ${NEW_YEAR_RATE.endsLabel} (${left}), and you keep that rate for as long as you stay with us.`;
-}
+// newYearLine lives in config.js (also used by the booking and reminder emails); kept exported here.
+export { newYearLine };
 
 export function resultsEmail(env, req, result, contact, token, now = Date.now()) {
   const site = siteUrl(env, req);
