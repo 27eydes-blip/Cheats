@@ -365,3 +365,32 @@ test('the New Year rate deadline shows on every public page and in the booking s
     for (const l of lines) assert.match(l, /data-promo/, `${p}: ${l.slice(0, 80)}`);
   }
 });
+
+test('the privacy notice says what the site really does (Dec 21 2026 gaps review)', async () => {
+  const { TRAFFIC, REMINDERS } = await import('../src/config.js');
+  const page = readFileSync(new URL('privacy/index.html', pub), 'utf8');
+  const text = page.slice(page.indexOf('<main'), page.indexOf('</main>')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(text, /Last updated December 21, 2026/);
+  // every way the site takes in information has its own part
+  for (const h of ['The free AI Visibility Check', 'Booking a meeting', 'The contact form', 'Calls and emails to businesses', 'Clients', 'People who work with us',
+    'Counting visits', 'Cookies and your browser', 'What we do not do', 'Services we use', 'How long we keep it', 'Seeing or deleting your information, and calls'])
+    assert.ok(page.includes(`<h2>${h}</h2>`), `has "${h}"`);
+  // the check keeps the one-way code with each check (src/public.js saves audits.ip_hash), not "for a short time"
+  assert.match(text, /one-way code made from your IP address[^.]*with each check\. We do not store the IP address itself\./);
+  assert.doesNotMatch(text, /for a short time/);
+  // visitor counting: described only as it is built (src/traffic.js), and only while it is switched on
+  assert.equal(TRAFFIC.on, true, 'if counting is switched off for good, take "Counting visits" out of the notice');
+  assert.match(text, /with no cookies and no outside analytics service/);
+  assert.match(text, /one-way code from the date, the IP address and the browser type\. The code changes every day, cannot be turned back into an IP address, and is deleted the next day/);
+  assert.match(text, new RegExp(`the daily page counts after about ${Math.round(TRAFFIC.keepDays / 30.44)} months`));
+  // bookings, reminders, clients and the services named are the ones the code uses
+  assert.ok(REMINDERS.dayBeforeHours === 24 && REMINDERS.hourBeforeMinutes === 60);
+  assert.match(text, /reminders before the call \(normally the day before and an hour before\)/);
+  for (const s of ['Cloudflare', 'Resend', 'Google Calendar', 'Google Meet', 'Stripe', 'Discord', 'Overture Maps', 'do-not-call list'])
+    assert.ok(text.includes(s), `names ${s}`);
+  assert.match(text, /We put no cookies of our own in a visitor’s browser\. Cloudflare, which protects the site, may set a security cookie of its own/);
+  assert.match(text, /We do not sell or rent your information/);
+  // nothing the business does not do: no phone number, no promise of a reply time, no street address
+  assert.doesNotMatch(text, /within \d+ (days|hours)|\(\d{3}\) \d{3}|Coolidge/);
+  assert.match(page, /<meta name="description" content="What Gleyde Marketing collects through the free check, meeting bookings, calls and client work, why, and how to ask us to delete it\.">/);
+});

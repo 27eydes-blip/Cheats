@@ -4,7 +4,7 @@
 //   npm run e2e
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
 import { sha256 } from '../src/http.js';
@@ -538,6 +538,40 @@ try {
   const ah = await admin.textContent('#view');
   assert.match(ah, /Needs you/); assert.match(ah, /Casey New signed up/); assert.match(ah, /New monthly revenue/); assert.match(ah, /Alex Rivera/);
   await admin.screenshot({ path: out + 'cc-home-admin.png', fullPage: true });
+
+  log('owner overview: website visitors, our own count (people only; no cookies)');
+  assert.match(await admin.textContent('#visitors-card'), /Website visitors/);
+  {
+    // two page loads by an ordinary browser: one from a Google result, one from a tagged link
+    const REAL = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const a1 = await fetch(url + '/about/', { headers: { 'user-agent': REAL, referer: 'https://www.google.com/' } });
+    assert.equal(a1.status, 200); assert.equal(a1.headers.get('set-cookie'), null, 'counting puts no cookie in the browser');
+    await fetch(url + '/?src=sef', { headers: { 'user-agent': REAL } });
+    await fetch(url + '/about/', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } });
+    await admin.waitForTimeout(300);
+    await admin.goto(url + '/team/#/future'); await admin.waitForSelector('text=Future');
+    await admin.goto(url + '/team/#/owner');
+    await admin.waitForSelector('#visitors-card .visit-grid');
+    const vc = await admin.textContent('#visitors-card');
+    assert.match(vc, /visitors, last 7 days/); assert.match(vc, /google\.com/); assert.match(vc, /Link tagged "sef"/); assert.match(vc, /About/); assert.match(vc, /Home page/);
+    assert.match(vc, /Ran the free check/); assert.match(vc, /Our own count, with no cookies/); assert.match(vc, /Where visits came from/);
+
+    // backup: the Needs you line jumps to the card on this page; the button saves one file with no passwords in it
+    assert.match(await admin.textContent('#backup-card'), /No backup has been downloaded yet/);
+    const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#backup-go')]);
+    assert.match(dl.suggestedFilename(), /^gleyde-marketing-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const saved = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+    assert.ok(saved.tables.users.length >= 4 && saved.tables.leads.length >= 1);
+    assert.ok(!JSON.stringify(saved).includes('pass_hash') && !('sessions' in saved.tables));
+    await admin.waitForSelector('#backup-card .form-status.ok');
+    assert.match(await admin.textContent('#backup-card'), /Last downloaded just now\./);
+    assert.equal((await caller.evaluate(() => fetch('/api/cc/backup', { headers: { accept: 'application/json' } }).then((r) => r.status))), 403);
+    await admin.locator('#visitors-card').scrollIntoViewIfNeeded();
+    await admin.screenshot({ path: out + 'cc-visitors.png' });
+    // callers cannot read it
+    const denied = await caller.evaluate(() => fetch('/api/cc/traffic', { headers: { accept: 'application/json' } }).then((r) => r.status));
+    assert.equal(denied, 403);
+  }
   await caller.setViewportSize({ width: 390, height: 844 });
   await caller.goto(url + '/team/#/home'); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');

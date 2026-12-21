@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { makeD1 } from './d1shim.js';
-import { dueReminder, reminderEmail, sendDueReminders } from '../src/reminders.js';
+import { dueReminder, reminderEmail, sendDueReminders, bookerNoteDue, bookerNoteFrom, bookerNoteEmail } from '../src/reminders.js';
 import { REMINDERS, BRAND } from '../src/config.js';
 
 const BASE = 'https://visibility.test';
@@ -218,4 +218,127 @@ test('reminders carry the New Year rate deadline while it is on, and drop it aft
   const late = { ...m, starts_at: Date.UTC(2027, 1, 3, 18) };
   const off = reminderEmail('hour', late, { now: late.starts_at - HOUR, base: BASE });
   assert.doesNotMatch(off.text + off.html, /New Year/);
+});
+
+// ---------- the morning-of note to the caller who booked the meeting ----------
+
+test('caller note: due at 9 AM Eastern on the day of the call, the evening before for an early call, once', () => {
+  assert.equal(REMINDERS.bookerMorningHour, 9);
+  const start = Date.UTC(2027, 0, 12, 23, 30); // Tuesday January 12, 6:30 PM Eastern
+  const m = { status: 'booked', starts_at: start, created_at: start - 3 * 24 * HOUR };
+  assert.equal(bookerNoteFrom(m), Date.UTC(2027, 0, 12, 14), '9 AM Eastern that day');
+  assert.equal(bookerNoteDue(m, Date.UTC(2027, 0, 12, 13, 55)), false, 'not before 9');
+  assert.equal(bookerNoteDue(m, Date.UTC(2027, 0, 12, 14, 5)), true);
+  assert.equal(bookerNoteDue(m, Date.UTC(2027, 0, 12, 20)), true, 'a late cron still sends it that afternoon');
+  assert.equal(bookerNoteDue(m, start - 30 * 60e3), false, 'not when the call is about to start');
+  assert.equal(bookerNoteDue(m, start + 60e3), false);
+  assert.equal(bookerNoteDue({ ...m, reminder_booker_at: 1 }, Date.UTC(2027, 0, 12, 14, 5)), false, 'once');
+  assert.equal(bookerNoteDue({ ...m, status: 'canceled' }, Date.UTC(2027, 0, 12, 14, 5)), false);
+  // booked that same morning after 9: the caller has just spoken to them
+  assert.equal(bookerNoteDue({ ...m, created_at: Date.UTC(2027, 0, 12, 15) }, Date.UTC(2027, 0, 12, 16)), false);
+  // a 10 AM call: 6 PM Eastern the evening before
+  const early = { status: 'booked', starts_at: Date.UTC(2027, 0, 12, 15), created_at: start - 5 * 24 * HOUR };
+  assert.equal(bookerNoteFrom(early), Date.UTC(2027, 0, 11, 23));
+  assert.equal(bookerNoteDue(early, Date.UTC(2027, 0, 11, 22, 50)), false);
+  assert.equal(bookerNoteDue(early, Date.UTC(2027, 0, 11, 23, 10)), true);
+  // summer time: 9 AM Eastern is 13:00 UTC
+  assert.equal(bookerNoteFrom({ starts_at: Date.UTC(2027, 6, 13, 22) }), Date.UTC(2027, 6, 13, 13));
+  // switched off in config.js
+  const hour = REMINDERS.bookerMorningHour;
+  REMINDERS.bookerMorningHour = null;
+  try { assert.equal(bookerNoteDue(m, Date.UTC(2027, 0, 12, 14, 5)), false); } finally { REMINDERS.bookerMorningHour = hour; }
+});
+
+test('caller note: the words (their names, the time in their zone, the number from the closing brief, no price or owner names)', () => {
+  const start = Date.UTC(2027, 0, 12, 23, 30);
+  const m = { starts_at: start, prospect_name: 'Dana Reyes', business: 'Acme Plumbing', booker_name: 'Alex Rivera', timezone: 'America/Chicago', phone_norm: '9185550100', brief: JSON.stringify({ bestPhone: '918-555-0142' }) };
+  const { subject, text } = bookerNoteEmail(m, { now: Date.UTC(2027, 0, 12, 14, 5), base: BASE + '/' });
+  assert.equal(subject, 'Today at 5:30 PM CST: confirm your meeting with Acme Plumbing');
+  assert.match(text, /^Hi Alex,/);
+  assert.match(text, /with Dana at Acme Plumbing is today at 5:30 PM CST \(their time\)/);
+  assert.match(text, /"Hi Dana, it's Alex with Gleyde Marketing\. Just confirming our 15-minute video call today at 5:30 PM CST\./);
+  assert.match(text, /Best number: 918-555-0142/);
+  assert.match(text, /only if they told you a text is fine/);
+  assert.ok(text.includes(`${BASE}/team/#/calendar`));
+  assert.doesNotMatch(text, /\$\d|%|\bSam\b|Tristan|undefined|null/);
+  assert.doesNotMatch(subject + text, /[\u2014\u2015]/);
+  // no name on the booking, no number in the brief, sent the evening before
+  const bare = bookerNoteEmail({ ...m, prospect_name: null, brief: null, starts_at: Date.UTC(2027, 0, 12, 15) }, { now: Date.UTC(2027, 0, 11, 23, 10), base: BASE });
+  assert.equal(bare.subject, 'Tomorrow at 9:00 AM CST: confirm your meeting with Acme Plumbing');
+  assert.match(bare.text, /with Acme Plumbing is tomorrow at 9:00 AM CST/);
+  assert.match(bare.text, /"Hi, it's Alex with/);
+  assert.match(bare.text, /Best number: \(918\) 555-0100/, 'falls back to the lead\'s own number');
+  assert.match(bare.text, /quick call before then/);
+});
+
+test('caller note: the cron sends it once to the caller who booked, never for owner or website bookings or a do-not-call number', async () => {
+  const env = mkEnv();
+  const start = Date.UTC(2027, 0, 12, 23, 30), nine = Date.UTC(2027, 0, 12, 14, 5);
+  const user = (email, name, role, active = 1) => env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES (?, ?, ?, 'x', 'x', ?, 0)").bind(email, name, role, active).run().then((r) => r.meta.last_row_id);
+  const owner = await user('sam@gleyde.test', 'Sam Eyde III', 'admin');
+  const alex = await user('alex@gleyde.test', 'Alex Rivera', 'caller');
+  const gone = await user('gone@gleyde.test', 'Gone Caller', 'caller', 0);
+  let n = 0;
+  // every meeting already had its day-before reminder, so only the caller note is in play
+  const meeting = async (bookedBy, business, { phone = `91855501${10 + n}`, at = start + n * 30 * 60e3, brief = null } = {}) => {
+    n++;
+    const lead = (await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, timezone, status) VALUES (0, 0, 'import', ?, ?, ?, 'America/Chicago', 'Meeting Booked')").bind(business, phone, phone).run()).meta.last_row_id;
+    return (await env.DB.prepare("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, brief, manage_token, reminder_day_at) VALUES (?, ?, ?, ?, 'Dana Reyes', 'dana@acme.example', 'https://meet.google.com/abc-defg-hij', 'booked', ?, ?, ?, 1)")
+      .bind(lead, bookedBy, at, at + 15 * 60e3, start - 4 * 24 * HOUR, brief, `tok_${n}_tok_tok_tok_tok_tok_tok`).run()).meta.last_row_id;
+  };
+  const { ensureReminderSchema } = await import('../src/reminders.js');
+  await ensureReminderSchema(env);
+  const mine = await meeting(alex, 'Acme Plumbing', { brief: JSON.stringify({ bestPhone: '918-555-0142' }) });
+  const ownerBooked = await meeting(owner, 'Owner Booked Co');
+  const website = await meeting(0, 'Website Booked Co');
+  const left = await meeting(gone, 'Left Caller Co');
+  const dnc = await meeting(alex, 'Do Not Call Co', { phone: '9185550199' });
+  await env.DB.prepare("INSERT INTO dnc (phone_norm, reason, added_by, created_at) VALUES ('9185550199', 'asked', ?, 0)").bind(owner).run();
+  const at = (id) => env.DB.prepare('SELECT reminder_booker_at FROM meetings WHERE id = ?').bind(id).first('reminder_booker_at');
+
+  const mail = captureMail();
+  try {
+    // before 9 AM Eastern: nothing
+    let r = await sendDueReminders(env, { now: nine - 30 * 60e3 });
+    assert.equal(r.bookerNotes, 0); assert.equal(mail.sent.length, 0);
+    r = await sendDueReminders(env, { now: nine });
+    assert.equal(r.sent, 0, 'no prospect reminder is due at 9 AM');
+    assert.equal(r.bookerNotes, 1);
+    assert.equal(mail.sent.length, 1, 'one email: the caller who booked');
+    assert.deepEqual(mail.sent[0].to, ['alex@gleyde.test']);
+    assert.equal(mail.sent[0].reply_to, BRAND.contactEmail);
+    assert.match(mail.sent[0].subject, /^Today at 5:30 PM CST: confirm your meeting with Acme Plumbing$/);
+    assert.match(mail.sent[0].text, /Best number: 918-555-0142/);
+    assert.equal(mail.sent[0].html, undefined, 'plain text');
+    assert.equal(await at(mine), nine);
+    assert.equal(await at(ownerBooked), null, 'an owner who booked the call runs it: no note');
+    assert.equal(await at(website), null, 'website bookings have no caller');
+    assert.equal(await at(left), null, 'a deactivated caller gets nothing');
+    assert.equal(await at(dnc), nine, 'a do-not-call number is marked done without an email');
+    // never twice
+    r = await sendDueReminders(env, { now: nine + 10 * 60e3 });
+    assert.equal(r.bookerNotes, 0); assert.equal(mail.sent.length, 1);
+  } finally { mail.restore(); }
+
+  // a failed send is tried again on the next run
+  await env.DB.prepare('UPDATE meetings SET reminder_booker_at = NULL WHERE id = ?').bind(mine).run();
+  const bad = captureMail(true);
+  try {
+    const r = await sendDueReminders(env, { now: nine + 20 * 60e3 });
+    assert.equal(r.bookerNotes, 0);
+    assert.deepEqual(r.failed.map((f) => f.kind), ['booker']);
+    assert.equal(await at(mine), null);
+  } finally { bad.restore(); }
+  const good = captureMail();
+  try { assert.equal((await sendDueReminders(env, { now: nine + 30 * 60e3 })).bookerNotes, 1); } finally { good.restore(); }
+
+  // the prospect moves the call: the note starts over for the new time
+  const tok = await env.DB.prepare('SELECT manage_token FROM meetings WHERE id = ?').bind(mine).first('manage_token');
+  const open = (await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json()).slots;
+  const quiet = captureMail();
+  try {
+    await env.DB.prepare('UPDATE meetings SET starts_at = ?, ends_at = ? WHERE id = ?').bind(Date.now() + 30 * HOUR, Date.now() + 30 * HOUR + 15 * 60e3, mine).run();
+    assert.equal((await worker.fetch(postForm(`/m/${tok}`, { action: 'move', start: String(open[6].start) }), env, ctx)).status, 200);
+  } finally { quiet.restore(); }
+  assert.equal(await at(mine), null);
 });

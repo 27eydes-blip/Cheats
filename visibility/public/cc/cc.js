@@ -568,8 +568,10 @@ async function viewHome(view) {
     ...(a.noCallsYet || []).map((u) => ({ text: `${u.name} has made no calls in ${plural(u.days, 'day')}. Send a reminder or deactivate the account.`, href: '#/team' })),
     ...(a.noHours || []).map((u) => ({ text: `${u.name} has not saved meeting hours, so the calendar offers times without checking with them.`, href: '#/meetings' })),
     a.wrongNumbers?.warn ? { text: `${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%) reached a wrong number. The lead list needs a phone check.`, href: '#/teamstats' } : null,
-    a.backup?.due ? { text: a.backup.lastAt ? `The last backup was downloaded ${fmtTime(a.backup.lastAt)}. Download a new one this week.` : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/team' } : null,
+    a.backup?.due ? { text: a.backup.lastAt ? `The last backup was downloaded ${fmtTime(a.backup.lastAt)}. Download a new one this week.` : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/owner', jump: 'backup-card' } : null,
   ].filter(Boolean);
+  // a line about something on this same page scrolls to it instead of opening another page
+  const jumpTo = (id) => (e) => { const t = document.getElementById(id); if (!t) return; e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.querySelector('button')?.focus({ preventScroll: true }); };
   const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'meetings booked'), tile(pct(s.bookingRate), 'booking rate')));
   const p = h.pipeline;
   put(view,
@@ -581,7 +583,7 @@ async function viewHome(view) {
       card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
         el('li', {}, el('b', { text: String(p.held) }), el('span', { text: 'held' })), el('li', {}, el('b', { text: String(p.closed) }), el('span', { text: 'closed' }))),
         el('p', { class: 'm-0 mt-1', text: `New monthly revenue: $${p.newMrr.toLocaleString('en-US')}` })),
-      card('Needs you', actions.length ? el('ul', { class: 'plain-list' }, actions.map((x) => el('li', {}, el('a', { href: x.href, text: x.text })))) : el('p', { class: 'muted m-0', text: 'Nothing waiting on you.' })),
+      card('Needs you', actions.length ? el('ul', { class: 'plain-list' }, actions.map((x) => el('li', {}, el('a', { href: x.href, text: x.text, ...(x.jump ? { onclick: jumpTo(x.jump) } : {}) })))) : el('p', { class: 'muted m-0', text: 'Nothing waiting on you.' })),
       el('section', { class: 'home-card wide' }, el('h2', { text: 'Callers' }), h.callers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Callers today' }),
         el('thead', {}, el('tr', {}, ['Caller', 'Niche', 'Last active', 'Dials today', 'Booked this week', 'Leads left'].map((c, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: c })))),
         el('tbody', {}, h.callers.map((c) => el('tr', {}, el('td', { text: c.name }), el('td', { text: c.niche || 'None' }), el('td', { text: c.lastActive ? fmtTime(c.lastActive) : 'Never' }),
@@ -589,7 +591,58 @@ async function viewHome(view) {
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' }),
         a.wrongNumbers?.calls ? el('p', { class: 'small muted m-0 mt-1', id: 'wrong-numbers', text: `Wrong numbers so far: ${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%).` }) : null),
       card('Upcoming meetings', upcomingList(h.upcoming, true)),
-      teamGoal, weeklyCard()), discordLink());
+      teamGoal, weeklyCard(), visitorsCard(), backupCard(a.backup)), discordLink());
+}
+
+// Owners: one file with the business records, to keep outside Cloudflare (src/cc/backup.js on the server).
+// The file is made on the server and saved by the browser; every download is written to the activity log.
+function downloadFile(name, text, type) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function backupCard(b) {
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const when = el('p', { class: 'm-0', id: 'backup-last', text: b?.lastAt ? `Last downloaded ${fmtTime(b.lastAt)}.` : 'No backup has been downloaded yet.' });
+  const btn = el('button', { class: 'btn small', type: 'button', id: 'backup-go', text: 'Download backup', onclick: async () => {
+    btn.disabled = true; status(st, 'Making the file…');
+    try {
+      const d = await api('GET', '/backup');
+      downloadFile(d.filename, JSON.stringify(d.backup, null, 1), 'application/json');
+      const rows = Object.values(d.backup.counts).reduce((x, y) => x + y, 0);
+      when.textContent = 'Last downloaded just now.';
+      status(st, `Saved ${d.filename} (${rows.toLocaleString('en-US')} rows). Move it somewhere private outside Cloudflare, such as the company Google Drive.`);
+    } catch (e) { status(st, e.message, false); }
+    btn.disabled = false;
+  } });
+  return el('section', { class: 'home-card backup-card', id: 'backup-card' }, el('h2', { text: 'Backup' }), when,
+    el('p', { class: 'small muted m-0 mt-1', text: `One file with the business records: leads, calls, notes, meetings, clients, money, taxes and the team list. Passwords and sign-in links are never in it, and neither is the pool of businesses not handed out yet. It holds names, emails and phone numbers, so keep it private. Download one every ${b?.everyDays || 7} days.` }),
+    el('div', { class: 'row mt-1' }, btn), st);
+}
+
+// Owners: visitors to the public site, from our own count (src/traffic.js on the server: no cookies, known
+// bots and anyone signed in to /team left out). Loaded after the page, so Home never waits on it.
+const PAGE_NAMES = { '/': 'Home page', '/r/': 'Free check reports', '/sample-report': 'Example report', '/about/': 'About', '/services/': 'Services', '/privacy/': 'Privacy notice', '/agreement/': 'Client agreement' };
+const sourceName = (s) => (s === '(direct)' ? 'Typed the address or used a saved link' : s.startsWith('tag:') ? `Link tagged "${s.slice(4)}"` : s);
+function visitorsCard() {
+  const body = el('div', {}, el('p', { class: 'muted m-0', text: 'Loading…' }));
+  const box = el('section', { class: 'home-card wide', id: 'visitors-card' }, el('h2', { text: 'Website visitors' }), body);
+  const list = (title, rows) => el('div', { class: 'visit-col' }, el('h3', { text: title }),
+    rows.length ? el('ul', { class: 'plain-list visit-list' }, rows.map(([label, n]) => el('li', {}, el('span', { text: label }), el('b', { text: n.toLocaleString('en-US') }))))
+      : el('p', { class: 'small muted m-0', text: 'Nothing yet.' }));
+  api('GET', '/traffic?days=30').then((d) => {
+    if (!d.on) { put(body, el('p', { class: 'muted m-0', text: 'Visitor counting is switched off (TRAFFIC in config.js).' })); return; }
+    if (!d.since) { put(body, el('p', { class: 'muted m-0', text: 'No visits counted yet. Counting starts the day this version goes live, and shows people only: search engines, AI crawlers and anyone signed in to /team are left out.' })); return; }
+    const n = d.next;
+    const did = [['Ran the free check', n.checks], ['Left their contact details', n.leftDetails], ['Booked a meeting on the site', n.bookings], ['Sent a message', n.messages]].filter(([, v]) => v != null);
+    put(body,
+      el('div', { class: 'stats-strip tight visit-tiles' }, tile(d.week.visitors.toLocaleString('en-US'), 'visitors, last 7 days'), tile(d.total.visitors.toLocaleString('en-US'), 'visitors, last 30 days'), tile(d.total.views.toLocaleString('en-US'), 'pages opened, last 30 days')),
+      el('div', { class: 'visit-grid' },
+        list('Where visits came from', d.sources.map((x) => [sourceName(x.source), x.views])),
+        list('Pages opened', d.pages.map((x) => [PAGE_NAMES[x.path] || x.path, x.views])),
+        list('What they did', did)),
+      el('p', { class: 'small muted m-0 mt-1', text: `Last 30 days. Our own count, with no cookies: a visitor is one person on one day, and the lists count pages opened. Search engines, AI crawlers and anyone signed in to /team are left out. Counting started ${shortDay(Date.parse(d.since + 'T12:00:00Z'))}.` }));
+  }).catch((e) => put(body, el('p', { class: 'form-status error m-0', text: e.message })));
+  return box;
 }
 
 // A new caller's first week (CALLER_RULES in config.js): shown on Home until their first call is logged.

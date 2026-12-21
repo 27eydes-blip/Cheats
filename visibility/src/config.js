@@ -461,13 +461,28 @@ export const REMINDERS = {
   hourBeforeMinBookedHours: 3, // skipped when the call was booked less than 3 hours ahead
   // a prospect can move their own call this many times; after that the page asks them to reply by email
   maxReschedules: 3,
-  // The morning of a meeting, whoever booked it (a caller or an owner) gets one email asking them to text
-  // or call the business to confirm (Dec 21 2026, after the first no-show). Sent once, at or after this
-  // hour Eastern, only for meetings that day that were booked before that morning. The text or call itself
-  // is made by the person, by hand.
+  // The morning of a meeting, the caller who booked it gets one email asking them to call the business to
+  // confirm (Dec 21 2026 gaps review, after the first no-show). Sent once, at or after this hour Eastern,
+  // only for meetings booked before that moment; a call that starts within two hours of it gets the note
+  // at 6 PM the evening before. Callers only: owners run their own meetings, and website bookings have no
+  // caller. The call itself is made by the person, by hand. null turns the note off.
   bookerMorningHour: 9,
   // the cron that sends them (must match a schedule in wrangler.jsonc "triggers")
   cron: '*/10 * * * *',
+};
+
+// Visitor counting on the public pages (src/traffic.js): our own count, with no cookies and no outside
+// script. Owners see it on Owner > Overview. The privacy notice describes exactly this, so change the
+// notice too if this changes.
+export const TRAFFIC = {
+  on: true,
+  // one connection that loads more pages than this in a day is treated as a program and no longer counted
+  maxViewsPerVisitorPerDay: 200,
+  // A flood of page loads must not use up the database's write allowance, which calling depends on: each
+  // running copy of the Worker stops counting after this many views in a day (far above real traffic).
+  maxCountedPerDay: 5000,
+  // daily counts older than this are deleted by the daily cron
+  keepDays: 400,
 };
 
 export const LIMITS = {

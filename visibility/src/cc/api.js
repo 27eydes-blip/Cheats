@@ -6,6 +6,7 @@ import { requireUser, login, logout, changePassword, hashPassword, passwordProbl
 import { STATUSES, OWNER_STATUSES, STATUS_LABELS, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
+import { buildBackup } from './backup.js';
 import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
@@ -17,7 +18,7 @@ import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { ensureReminderSchema, newManageToken, manageUrl } from '../reminders.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CALLER_RULES, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
+import { TRAFFIC, CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CALLER_RULES, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
@@ -35,6 +36,7 @@ import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
 import { readBrief, briefText, readFirstName, readConfirmedLive } from './brief.js';
 import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
+import { trafficSummary } from '../traffic.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -307,6 +309,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, ...(await loadGame(env, me.id, { todayStart: start, todayEnd: end, streak: goalStreak(times, goal, t) })) });
   }
   if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, asCaller ? { ...me, role: 'caller' } : me)) });
+  // owners: visitors to the public site (our own count, src/traffic.js)
+  if (path === '/traffic' && m === 'GET') { needAdmin(); return json({ ok: true, on: TRAFFIC.on, ...(await trafficSummary(env, int(url.searchParams.get('days') || 30) || 30)) }); }
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
@@ -729,6 +733,15 @@ export async function handleCc(req, env, ctx, deps = {}) {
     // the first-week rule (CALLER_RULES): for each active caller with no calls, how many days since they could start
     for (const u of results) u.idle_days = u.role === 'caller' && u.active && !u.calls ? idleDays(u) : null;
     return json({ ok: true, users: results, rules: { firstCallDays: CALLER_RULES.firstCallDays }, termsVersion: CALLER_TERMS.version });
+  }
+  // owners: one file with the business records, to keep outside Cloudflare (src/cc/backup.js). No passwords,
+  // sessions or sign-in links are in it. Each download is written to the activity log.
+  if (path === '/backup' && m === 'GET') {
+    needAdmin();
+    const out = await buildBackup(env, me);
+    const rows = Object.values(out.backup.counts).reduce((a, b) => a + b, 0);
+    await log('backup_downloaded', null, `${Object.keys(out.backup.counts).length} tables, ${rows.toLocaleString('en-US')} rows`);
+    return json({ ok: true, ...out });
   }
   // owners: send one caller the "make your first calls" reminder (the first-week rule). Never sent on its own.
   if (at(/^\/users\/(\d+)\/nudge$/) && m === 'POST') {

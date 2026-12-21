@@ -857,6 +857,15 @@ tr.tax-done td { opacity: .6; }
 #first-calls .row { flex-wrap: wrap; gap: .4rem .6rem; }
 .niche-name .pill { margin-left: .4rem; }
 .pill.muted { background: var(--ice); color: var(--ivory-2); }
+/* Owners: website visitors card */
+.visit-tiles.stats-strip.tight .stat { flex: 1 1 28%; }
+.backup-card > p { text-align: center; }
+.backup-card .row { justify-content: center; }
+.visit-grid { display: grid; gap: 1rem 2rem; margin-top: 1rem; text-align: left; }
+@media (min-width: 48rem) { .visit-grid { grid-template-columns: repeat(3, 1fr); } }
+.visit-col h3 { margin: 0 0 .4rem; font-size: .9rem; }
+.visit-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; }
+.visit-list li span { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- formal look (2026-12-21) ----------
    The company's document style: Inter everywhere (set in :root above), crisp corners, flat

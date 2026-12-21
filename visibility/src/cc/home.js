@@ -1,6 +1,7 @@
 // Command Center home screens (/api/cc/home): a caller's own day, or the admins' team view.
 // Callers get only their own numbers, earnings and weekly goal: nothing about anyone else.
 
+import { BACKUP, lastBackupAt } from './backup.js';
 import { CALLER_GOALS, CALLER_RULES, MEETINGS, PACKAGES } from '../config.js';
 import { ratesFor, ratesText, ensureCommissionSchema } from './commission.js';
 import { ensureStripeSchema } from '../stripe.js';
@@ -138,8 +139,7 @@ export async function homeData(env, me, now = Date.now()) {
   const wrong = (await env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN outcome = 'wrong_number' THEN 1 ELSE 0 END), 0) w FROM calls").first()) || { n: 0, w: 0 };
   const wrongPct = wrong.n ? Math.round((100 * wrong.w) / wrong.n) : 0;
   // the newest backup an owner downloaded (Owner > Team), for the "keep a copy outside Cloudflare" reminder
-  let lastBackup = null;
-  try { lastBackup = await env.DB.prepare("SELECT MAX(created_at) t FROM activity_log WHERE action = 'backup_downloaded'").first('t'); } catch { lastBackup = null; }
+  const lastBackup = await lastBackupAt(env);
   return {
     role: 'admin',
     today: span(today, tomorrow), week: span(wk),
@@ -159,7 +159,7 @@ export async function homeData(env, me, now = Date.now()) {
       payoutsOwed: { count: owed?.n || 0, cents: owed?.cents || 0 },
       noCallsYet, noHours,
       wrongNumbers: { calls: wrong.n, wrong: wrong.w, pct: wrongPct, warn: wrong.n >= CALLER_RULES.wrongNumbers.minCalls && wrongPct >= CALLER_RULES.wrongNumbers.warnPct },
-      backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - 7 * 86400e3 },
+      backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - BACKUP.remindAfterDays * 86400e3, everyDays: BACKUP.remindAfterDays },
     },
     upcoming: upcoming(false),
     team,
