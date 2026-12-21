@@ -25,8 +25,13 @@ three exceptions:
 | `backups/` | Encrypted backups from `sentinel backup create` (scrypt + Fernet; no keys inside) | Encrypted | Until deleted by an operator |
 | `pre-restore-*/` | The files a `sentinel backup restore` replaced | Same as above | Until deleted by an operator |
 | `soak/` | Only during a field soak (`sentinel soak start`): samples every few minutes (boot time, Sentinel's CPU/memory/handles, system CPU/memory/free disk, data-folder size, counts), crash tests, alert labels and notes, reports. No file contents | Alert titles, decoy names | Until deleted (`sentinel soak stop`, then remove the folder) |
+| `<reports dir>/proof/` | Generated Proof Reports (JSON + PDF, shareable or internal) and `.tsq` timestamp requests. The **internal** edition contains paths, file names, the computer name and alert titles | Internal edition: yes | Until deleted by an operator |
 | `fleet.db` | Fleet server only: check-ins from client machines (counts, statuses, versions) | Machine names | Until deleted |
 | `*.lock` | Lock files | No | Transient |
+
+The **report-signing key** (`report-signing.key`) and its public-key history (`report-keys.json`) are in the
+admin-only key folder next to the service key, **outside** the data folder, so they are never in backups. Back the
+key up with `sentinel proof key backup` (encrypted, to removable media).
 
 The **vault key** is in the OS keychain (or `$GLEYDE_QUARANTINE_KEY`). It is never written into the data
 folder by current versions, and it is never put into backups: a backup without the key cannot open
@@ -54,6 +59,7 @@ dashboard, and they are redacted where they could appear.
 | `intel_reports` | Cached threat-intel answers per hash | `reports_days` (730) |
 | `audit_log` | Hash-chained audit entries | **Never purged.** Each purge adds an entry with what was removed |
 | `users`, `recovery_codes`, `sessions` | Dashboard accounts: argon2id password hashes, TOTP secrets, HMAC'd recovery codes, sessions | Until the account is removed. Sessions expire |
+| `proof_chain` | Proof Report coverage records: one per day and per service start/stop. Machine ID (random), version, service states, doctor counts, alert-confirmation state, settings, counts and short events **without file names or paths**; each hash-chained and signed. See [PROOF-REPORT.md](../../docs/sentinel/PROOF-REPORT.md) | **Never purged** (the chain must stay whole; rows are small) |
 | `settings` | Small internal state (login lockout, last purge time, config baseline hash) | Overwritten |
 
 `sentinel purge --dry-run` shows what a purge would remove, and `sentinel purge` runs it now. With

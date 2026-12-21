@@ -240,6 +240,19 @@ CREATE TABLE IF NOT EXISTS response_incidents (
     notes            TEXT,
     trigger          TEXT
 );
+-- Proof Report daily coverage records (sentinel/proof/chain.py): hash-chained, signed with the report key.
+CREATE TABLE IF NOT EXISTS proof_chain (
+    seq    INTEGER PRIMARY KEY,
+    epoch  INTEGER NOT NULL,
+    at     TEXT NOT NULL,
+    kind   TEXT NOT NULL,
+    body   TEXT NOT NULL,
+    prev   TEXT NOT NULL,
+    hash   TEXT NOT NULL,
+    sig    TEXT,
+    key    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_proof_epoch ON proof_chain(epoch);
 CREATE TABLE IF NOT EXISTS alert_test_sends (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     channel      TEXT NOT NULL,

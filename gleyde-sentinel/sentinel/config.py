@@ -331,6 +331,18 @@ class ReportsConfig:
 
 
 @dataclass
+class ProofConfig:
+    """Proof Report (docs/sentinel/PROOF-REPORT.md). ``machine_label`` is what the shareable report calls this
+    machine (never the computer's own name, which is often a person's). ``monitored_days``: "every day", or
+    "weekdays" for offices whose PCs are off at weekends. ``independent_review``: leave empty until an outside
+    review is done; then e.g. "Example Security Ltd, 2027-03" (printed as stated by the operator)."""
+
+    machine_label: str = ""
+    monitored_days: str = "every day"
+    independent_review: str = ""
+
+
+@dataclass
 class ClientConfig:
     """Who this install protects (Phase 2B-2 item 3). Shown on alerts, reports, the dashboard
     and `sentinel status --json`. No secrets here: contact details and labels only."""
@@ -487,6 +499,7 @@ class Config:
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     reports: ReportsConfig = field(default_factory=ReportsConfig)
     client: ClientConfig = field(default_factory=ClientConfig)
+    proof: ProofConfig = field(default_factory=ProofConfig)
     web: WebConfig = field(default_factory=WebConfig)
     fleet: FleetConfig = field(default_factory=FleetConfig)
     fleet_server: FleetServerConfig = field(default_factory=FleetServerConfig)
@@ -564,6 +577,7 @@ _SECTIONS = {
     "alerts": AlertsConfig,
     "reports": ReportsConfig,
     "client": ClientConfig,
+    "proof": ProofConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
@@ -759,6 +773,10 @@ def load_config(path: str | Path | None = None) -> Config:
     _check_client(cfg.client)
     _check_canary(cfg.canary)
     _check_response(cfg.response)
+    if cfg.proof.monitored_days not in ("every day", "weekdays"):
+        raise ValueError('[proof] monitored_days: "every day" or "weekdays"')
+    if len(cfg.proof.machine_label) > 60 or len(cfg.proof.independent_review) > 120:
+        raise ValueError("[proof] machine_label (60) or independent_review (120) is too long")
     if any(f not in ("html", "pdf") for f in cfg.reports.formats):
         raise ValueError("[reports] formats: use html and/or pdf")
     if not (0 < cfg.reports.uptime_target <= 100):

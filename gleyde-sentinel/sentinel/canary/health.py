@@ -70,6 +70,9 @@ def mark_started(db: Database, name: str) -> None:
     from sentinel import audit
 
     audit.record(db, "service_start", "system", service=name, pid=os.getpid())
+    from sentinel.proof import chain
+
+    chain.on_service(db, "service_start", name)  # the Proof Report's coverage record; never raises
 
 
 def mark_stopped(db: Database, name: str = HEARTBEAT_NAME, now: float | None = None,
@@ -82,6 +85,9 @@ def mark_stopped(db: Database, name: str = HEARTBEAT_NAME, now: float | None = N
     from sentinel import audit
 
     audit.record(db, "service_stop", "system", service=name, pid=pid)
+    from sentinel.proof import chain
+
+    chain.on_service(db, "service_stop", name, now)  # the Proof Report's coverage record; never raises
     row = db.query_one("SELECT id, end_epoch FROM uptime WHERE name=? AND pid=? ORDER BY id DESC LIMIT 1", (name, pid))
     if row and now - row["end_epoch"] <= UPTIME_MAX_GAP:
         db.execute("UPDATE uptime SET end_epoch=?, stopped_clean=1 WHERE id=?", (now, row["id"]))

@@ -514,6 +514,38 @@ def check_response(cfg: Config, db: Database, now: float) -> list[Check]:
 CHECKS.append(check_response)
 
 
+def check_proof(cfg: Config, db: Database, now: float) -> list[Check]:
+    """The Proof Report's daily records: a key to sign them, and one written in the last day."""
+    from sentinel.proof import keys as PK
+
+    out = []
+    try:
+        k = PK.load()
+        if k is not None:
+            out.append(Check("proof.key", "Report-signing key", PASS, f"fingerprint {PK.fingerprint(k)}"))
+        elif PK.key_path().exists():
+            out.append(Check("proof.key", "Report-signing key", PASS, "present (readable by administrators only)"))
+        else:
+            out.append(Check("proof.key", "Report-signing key", WARN, "none: daily coverage records are not signed",
+                             "sentinel proof key generate (as administrator), then back it up"))
+    except PK.ProofKeyError as e:
+        out.append(Check("proof.key", "Report-signing key", FAIL, str(e)[:300], "sentinel proof key rotate"))
+    last = db.query_one("SELECT epoch, at FROM proof_chain WHERE kind='daily' ORDER BY seq DESC LIMIT 1")
+    if last is None:
+        out.append(Check("proof.daily", "Daily coverage record", WARN, "none written yet",
+                         "the scheduler service writes one a day: sentinel service install --scheduler"))
+    elif now - last["epoch"] > 26 * 3600:
+        out.append(Check("proof.daily", "Daily coverage record", WARN, f"last one {_days(now - last['epoch'])} ago "
+                         f"({last['at']}): this will show as a gap in the Proof Report",
+                         "check the scheduler service (sentinel status)"))
+    else:
+        out.append(Check("proof.daily", "Daily coverage record", PASS, f"last written {last['at']}"))
+    return out
+
+
+CHECKS.append(check_proof)
+
+
 def run(cfg: Config, db: Database | None = None, now: float | None = None) -> list[Check]:
     now = time.time() if now is None else now
     out: list[Check] = []

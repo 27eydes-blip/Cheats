@@ -793,6 +793,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import fieldsoak
 
     sched.after_tick.append(lambda: fieldsoak.maybe_sample(cfg, db))  # only while `sentinel soak start` is active
+    from sentinel.proof import chain as proof_chain
+
+    sched.after_tick.append(lambda: proof_chain.maybe_daily(cfg, db))  # the day's signed coverage record
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -1049,6 +1052,124 @@ def cmd_soak(cfg: Config, args: argparse.Namespace) -> int:
             print(f"{r['verdict']}: {md}\n          {js}")
             return EXIT_OK if r["verdict"] != "FAIL" else EXIT_ERROR
     except FS.SoakError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
+
+
+def cmd_proof(cfg: Config | None, args: argparse.Namespace) -> int:
+    from sentinel.proof import verify as PV
+
+    if args.action == "verify":  # offline, on any computer: no config or database needed
+        src = Path(args.report)
+        try:
+            doc = PV.load(src)
+            prev = PV.load(args.previous) if args.previous else None
+        except (OSError, ValueError) as e:
+            print(f"FAIL: cannot read the report: {e}")
+            return EXIT_ERROR
+        res = PV.verify(doc, set(args.trust) if args.trust else None, prev)
+        if src.suffix.lower() == ".pdf":
+            ph = PV.pdf_hash(src)
+            if ph != doc.get("report_hash"):
+                res.fail("the PDF does not belong to this JSON file (their report hashes differ)")
+            else:
+                res.notes.append("the PDF carries the same report hash as the JSON")
+        if args.json:
+            print(json.dumps(res.as_dict(), indent=1))
+        else:
+            p = doc.get("payload", {}) if isinstance(doc, dict) else {}
+            what = p.get("machine", {}).get("label") or f"{p.get('summary', {}).get('machines', '?')} machines"
+            print(f"{res.verdict}: {p.get('kind', '?')} report, {p.get('period', {}).get('month', '?')}, {what}")
+            for x in res.problems:
+                print(f"  - {x}")
+            for x in res.notes:
+                print(f"  note: {x}")
+        return EXIT_OK if res.ok else EXIT_ERROR
+
+    from sentinel import audit as _audit
+    from sentinel.proof import chain as PC
+    from sentinel.proof import keys as PK
+    from sentinel.proof import report as PR
+
+    db = _open(cfg)
+    try:
+        if args.action == "key":
+            if args.key_action == "generate":
+                k = PK.generate(db)
+                _audit.record(db, "proof_key", "cli", action="generate", fp=PK.fingerprint(k))
+                print(f"Report-signing key created: {PK.key_path()}\nFingerprint: {PK.fingerprint(k)}\n"
+                      "Give this fingerprint to anyone who will check your reports (by a different route than the "
+                      "report itself). Back the key up now: sentinel proof key backup --out <usb>/report-key.pem")
+            elif args.key_action == "show":
+                k = PK.load()
+                print(f"{PK.fingerprint(k)}  {PK.pub_b64(k)}" if k else
+                      "no readable report key (none yet, or run as root / Administrator)")
+                for h in PK.history():
+                    print(f"  {h['fp']} created {h['created']}" + (f", retired {h['retired']}" if h.get("retired") else ""))
+            elif args.key_action == "rotate":
+                old, new = PK.rotate(db)
+                _audit.record(db, "proof_key", "cli", action="rotate", old=PK.fingerprint(old), new=PK.fingerprint(new))
+                print(f"Rotated: {PK.fingerprint(old)} -> {PK.fingerprint(new)}. Back up the new key and send the new "
+                      "fingerprint to the people who check your reports.")
+            elif args.key_action == "backup":
+                pw = getpass.getpass("passphrase for the backup copy (12+ characters): ")
+                if getpass.getpass("again: ") != pw:
+                    print("error: passphrases did not match", file=sys.stderr)
+                    return EXIT_ERROR
+                out = PK.backup(Path(args.out), pw)
+                _audit.record(db, "proof_key", "cli", action="backup")
+                print(f"Encrypted backup written to {out}. Keep it offline, away from this computer.")
+            else:  # restore
+                k = PK.restore(Path(args.src), getpass.getpass("backup passphrase: "))
+                _audit.record(db, "proof_key", "cli", action="restore", fp=PK.fingerprint(k))
+                print(f"Report key restored: {PK.fingerprint(k)}")
+        elif args.action == "record":
+            e = PC.record_daily(cfg, db)
+            print(f"daily record {e['seq']} written ({'signed' if e['sig'] else 'NOT signed: no readable report key'})")
+        elif args.action == "status":
+            es = PC.entries(db)
+            if not es:
+                print("no coverage records yet (the scheduler service writes one a day)")
+            else:
+                last = es[-1]
+                print(f"{len(es)} records; last #{last['seq']} {last['body']['at']} ({last['body']['kind']}, "
+                      f"{'signed by ' + last['key'] if last['sig'] else 'unsigned'})")
+            try:
+                k = PK.load()
+            except PK.ProofKeyError as e:
+                print(f"report key: PROBLEM: {e}")
+            else:
+                print(f"report key: {PK.fingerprint(k) if k else 'none readable (sentinel proof key generate, as admin)'}")
+        elif args.action == "generate":
+            doc = PR.build(cfg, db, args.month, "internal" if args.internal else "shareable")
+            js, pdf = PR.write(doc, Path(args.out) if args.out else cfg.reports_dir / "proof")
+            _audit.record(db, "proof_report", "cli", action="generate", month=args.month,
+                          edition=doc["payload"]["edition"], hash=doc["report_hash"])
+            res = PV.verify(doc)
+            s = doc["payload"]["summary"]
+            print(f"{s['status']}: {s['days_monitored']}/{s['days_expected']} days ({s['coverage_pct']}%), "
+                  f"code {PR.M.short_code(doc['report_hash'])}\n  {js}\n  {pdf}")
+            for r in s["reasons"]:
+                print(f"  - {r}")
+            if not res.ok:
+                print("WARNING: this report does not verify: " + "; ".join(res.problems[:3]), file=sys.stderr)
+                return EXIT_ERROR
+        elif args.action == "bundle":
+            docs = [PV.load(f) for f in args.reports]
+            doc = PR.bundle(cfg, docs)
+            js, pdf = PR.write(doc, Path(args.out) if args.out else cfg.reports_dir / "proof")
+            _audit.record(db, "proof_report", "cli", action="bundle", machines=len(docs), hash=doc["report_hash"])
+            print(f"{doc['payload']['summary']['status']}: {len(docs)} machines, code "
+                  f"{PR.M.short_code(doc['report_hash'])}\n  {js}\n  {pdf}")
+        else:  # anchor
+            doc = PV.load(args.report)
+            res = PR.anchor(cfg, db, doc, Path(args.report).parent)
+            print(f"RFC 3161 request written: {res['tsq']} (send it to a time-stamping authority yourself; "
+                  "see docs/sentinel/PROOF-REPORT.md)")
+            print(f"report code emailed to {res['recipients']} recipient(s) via {res.get('transport')}" if res["emailed"]
+                  else f"report code NOT emailed: {res['error']}")
+    except (PR.ProofError, PK.ProofKeyError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return EXIT_ERROR
     return EXIT_OK
@@ -1885,6 +2006,39 @@ def build_parser() -> argparse.ArgumentParser:
     s8.add_argument("--out", default="", help="folder (default: <data_dir>/soak)")
     for p_ in sks.choices.values():
         p_.set_defaults(func=cmd_soak)
+
+    pf = sub.add_parser("proof", help="Proof Report: signed monthly records of how this machine was monitored")
+    pfs = pf.add_subparsers(dest="action", required=True)
+    pk = pfs.add_parser("key", help="the report-signing key (administrator)")
+    pks = pk.add_subparsers(dest="key_action", required=True)
+    pks.add_parser("generate", help="make this machine's report key")
+    pks.add_parser("show", help="fingerprint and public key")
+    pks.add_parser("rotate", help="replace the key (the old key signs the change)")
+    pkb = pks.add_parser("backup", help="write a passphrase-encrypted copy")
+    pkb.add_argument("--out", required=True)
+    pkr = pks.add_parser("restore", help="put a backed-up key back")
+    pkr.add_argument("src")
+    pfs.add_parser("record", help="write today's coverage record now")
+    pfs.add_parser("status", help="coverage records and key state")
+    pg = pfs.add_parser("generate", help="the month's report (PDF + signed JSON)")
+    pg.add_argument("--month", required=True, help="YYYY-MM")
+    pg.add_argument("--internal", action="store_true", help="include names and paths (for Gleyde only)")
+    pg.add_argument("--out", default="")
+    pv = pfs.add_parser("verify", help="check a report offline (any computer)")
+    pv.add_argument("report", help="the .json (or the .pdf next to it)")
+    pv.add_argument("--trust", action="append", default=[], help="key fingerprint you trust (repeatable)")
+    pv.add_argument("--previous", default="", help="last month's report: check this one continues from it")
+    pv.add_argument("--json", action="store_true")
+    pb = pfs.add_parser("bundle", help="combine several machines' reports for one month")
+    pb.add_argument("reports", nargs="+")
+    pb.add_argument("--out", default="")
+    pa = pfs.add_parser("anchor", help="email the report code to the owner and write an RFC 3161 request")
+    pa.add_argument("report")
+    for p_ in pfs.choices.values():
+        p_.set_defaults(func=cmd_proof)
+    for p_ in pks.choices.values():
+        p_.set_defaults(func=cmd_proof)
+    pv.set_defaults(no_load=True)  # verifying needs no config, no database and no key from this machine
 
     rsp = sub.add_parser("response", help="automatic response to decoy trips: status, undo network isolation")
     rss = rsp.add_subparsers(dest="action", required=True)

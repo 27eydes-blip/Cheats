@@ -52,6 +52,7 @@ EVENTS = {
     "audit_broken", "ruleset_update", "quarantine_rollback", "audit_anchor",
     "credentials_installed", "alert_test_send", "alert_test_confirmed",
     "response_incident", "response_action", "network_isolated", "network_restored", "soak_event",
+    "coverage_record", "proof_report", "proof_key",
 }
 
 
