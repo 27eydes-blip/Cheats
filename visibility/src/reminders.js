@@ -82,23 +82,23 @@ ${BRAND.company}
 ${BRAND.contactEmail}`;
 
   // simple HTML with a text twin; inline styles because mail apps drop stylesheets
-  const btn = (href, label, primary) => `<a href="${e(href)}" style="display:inline-block;padding:12px 22px;border-radius:10px;font:600 15px/1.2 Arial,Helvetica,sans-serif;text-decoration:none;${primary ? 'background:#2563FF;color:#ffffff;' : 'background:#ffffff;color:#0F1E3D;border:1px solid #C9D6EC;'}">${e(label)}</a>`;
+  const btn = (href, label, primary) => `<a href="${e(href)}" style="display:inline-block;padding:12px 22px;border-radius:4px;font:600 15px/1.2 Inter,Arial,Helvetica,sans-serif;text-decoration:none;${primary ? 'background:#2563FF;color:#ffffff;' : 'background:#ffffff;color:#0F1E3D;border:1px solid #C9D6EC;'}">${e(label)}</a>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(subject)}</title></head>
 <body style="margin:0;padding:0;background:#EEF5FF;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF5FF;"><tr><td align="center" style="padding:28px 14px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #D6E2F5;">
-<tr><td style="padding:22px 26px 0;font:800 18px/1.2 Arial,Helvetica,sans-serif;color:#0A1630;">${e(BRAND.division)}</td></tr>
-<tr><td style="padding:18px 26px 4px;font:400 16px/1.6 Arial,Helvetica,sans-serif;color:#0F1E3D;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:4px;border:1px solid #D6E2F5;">
+<tr><td style="padding:22px 26px 0;font:700 18px/1.2 Inter,Arial,Helvetica,sans-serif;color:#0A1630;">${e(BRAND.division)}</td></tr>
+<tr><td style="padding:18px 26px 4px;font:400 16px/1.6 Inter,Arial,Helvetica,sans-serif;color:#0F1E3D;">
 <p style="margin:0 0 12px;">${e(hi)}</p>
 <p style="margin:0 0 14px;">${e(lead)}</p>
-<p style="margin:0 0 20px;padding:14px 16px;background:#EEF5FF;border-radius:12px;font:700 17px/1.4 Arial,Helvetica,sans-serif;color:#0A1630;">${e(when)}</p>
+<p style="margin:0 0 20px;padding:14px 16px;background:#EEF5FF;border-radius:4px;font:700 17px/1.4 Inter,Arial,Helvetica,sans-serif;color:#0A1630;">${e(when)}</p>
 <p style="margin:0 0 22px;">${btn(video, 'Join the Google Meet call', true)}</p>
 <p style="margin:0 0 8px;font-weight:700;">${e(cantMake)}</p>
 <p style="margin:0 0 22px;">${btn(manage, 'Pick a new time', false)}</p>
 ${report ? `<p style="margin:0 0 18px;font-size:15px;color:#3D4F6E;">Your free AI Visibility Report, if you would like to look before we talk: <a href="${e(report)}" style="color:#1D4FE0;">open the report</a>.</p>` : ''}
-${ny ? `<p style="margin:0 0 18px;padding:12px 14px;background:#FFF7E6;border-radius:12px;font-size:15px;color:#5A3B00;">${e(ny)}</p>` : ''}
+${ny ? `<p style="margin:0 0 18px;padding:12px 14px;background:#FFF7E6;border-radius:4px;font-size:15px;color:#5A3B00;">${e(ny)}</p>` : ''}
 </td></tr>
-<tr><td style="padding:16px 26px 22px;border-top:1px solid #D6E2F5;font:400 13px/1.6 Arial,Helvetica,sans-serif;color:#3D4F6E;">${e(BRAND.division)}<br>${e(BRAND.company)}<br><a href="mailto:${e(BRAND.contactEmail)}" style="color:#3D4F6E;">${e(BRAND.contactEmail)}</a><br>Video link not working? Copy this into your browser: ${e(video)}</td></tr>
+<tr><td style="padding:16px 26px 22px;border-top:1px solid #D6E2F5;font:400 13px/1.6 Inter,Arial,Helvetica,sans-serif;color:#3D4F6E;">${e(BRAND.division)}<br>${e(BRAND.company)}<br><a href="mailto:${e(BRAND.contactEmail)}" style="color:#3D4F6E;">${e(BRAND.contactEmail)}</a><br>Video link not working? Copy this into your browser: ${e(video)}</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
 }

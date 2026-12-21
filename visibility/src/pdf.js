@@ -109,11 +109,8 @@ export class Pdf {
   heading(s) {
     this.ensure(60);
     this.y -= 18;
-    this.rect(this.M, this.y - 17, 3, 14, '#2f6bd6');
-    this.text(this.M + 12, this.y - 15, s.toUpperCase(), { font: 'F3', size: 15, color: '#1f2d44' });
-    this.y -= 24;
-    this.line(this.M, this.y, this.W - this.M, this.y, '#dfe9f6');
-    this.y -= 6;
+    this.text(this.M, this.y - 15, s, { font: 'F3', size: 15, color: '#1f2d44' });
+    this.y -= 28;
   }
   footer() {
     if (this.footerText) this.text(this.M, 28, this.footerText, { size: 7.5, color: '#55647d' });
