@@ -839,6 +839,25 @@ tr.tax-done td { opacity: .6; }
 .promo-card { margin: 0 0 1rem; border-color: #F2C46D; background: #FFF9EC; }
 .promo-card h2 { font-size: 1.05rem; margin: 0 0 .35rem; }
 
+/* Caller terms: the box on Create account, the one-time "agree" screen and the Compliance page */
+.terms-box { max-height: 15rem; overflow-y: auto; padding: .8rem 1rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; text-align: left; }
+.terms-box:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.terms-h { margin: 0 0 .4rem; font-size: 1rem; }
+.terms-list { margin: 0; padding-left: 1.3rem; display: grid; gap: .45rem; font-size: .92rem; line-height: 1.5; }
+#terms-form .terms-box { max-height: none; margin-top: .6rem; }
+/* A new caller's first week (Home, until the first call is logged) */
+.first-week { margin: 0 0 1rem; border-color: var(--gold); background: var(--ice); }
+.first-week h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.first-week-list { margin: 0 0 .8rem; padding-left: 1.3rem; display: grid; gap: .4rem; text-align: left; }
+.first-week .btn { align-self: center; width: auto; }
+/* Niche picker: recommended and on-hold niches */
+.niche-pick .niche-tag { padding: .05rem .45rem; border-radius: 4px; background: #DCFCE7; color: var(--pass); font-size: .72rem; font-weight: 600; }
+.niche-pick.hold { cursor: not-allowed; opacity: .55; }
+.niche-pick.hold span { color: inherit; font-weight: 400; }
+#first-calls .row { flex-wrap: wrap; gap: .4rem .6rem; }
+.niche-name .pill { margin-left: .4rem; }
+.pill.muted { background: var(--ice); color: var(--ivory-2); }
+
 /* ---------- formal look (2026-12-21) ----------
    The company's document style: Inter everywhere (set in :root above), crisp corners, flat
    cards. Colours are unchanged. */

@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
 import { sha256 } from '../src/http.js';
-import { LEAD_AUTOFILL, PACKAGES, monthlyNow, newYearRateOn } from '../src/config.js';
+import { LEAD_AUTOFILL, PACKAGES, CALLER_TERMS, monthlyNow, newYearRateOn } from '../src/config.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -234,10 +234,21 @@ try {
   await caller.fill('#s-pw2', 'a long enough password');
   assert.equal(await caller.isChecked('#s-keep'), true, 'keep me signed in starts ticked');
   await caller.uncheck('#s-keep');
+  // the caller terms: shown on the form, and the account is not made until the box is ticked
+  await caller.waitForSelector('#s-terms .terms-list li');
+  assert.equal(await caller.locator('#s-terms .terms-list li').count(), CALLER_TERMS.points.length);
+  assert.match(await caller.textContent('#s-terms'), /independent contractor/i);
+  assert.equal(await caller.isChecked('#s-agree'), false, 'the box starts empty');
+  await caller.click('#signup-form button[type=submit]');
+  await caller.waitForFunction(() => /Tick the box to agree to the caller terms/.test(document.querySelector('#signup-status').textContent));
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM users WHERE email = 'casey@example.org'").first('n'), 0);
+  await caller.check('#s-agree');
+  await caller.screenshot({ path: out + 'cc-signup-terms.png', fullPage: true });
   await caller.click('#signup-form button[type=submit]');
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
+  assert.equal(await env.DB.prepare("SELECT terms_version FROM users WHERE email = 'casey@example.org'").first('terms_version'), CALLER_TERMS.version, 'the version they agreed to is saved');
   assert.equal(await env.DB.prepare("SELECT signup_source FROM users WHERE email = 'casey@example.org'").first('signup_source'), 'sef');
   log('forgot password: the link opens its own form, and a waiting account is told so at sign-in');
   await caller.click('#to-login');
@@ -619,7 +630,9 @@ try {
   await admin.setViewportSize({ width: 1366, height: 900 });
   assert.equal((await caller.request.get(url + '/api/cc/tax')).status(), 403, 'callers are refused the tax data');
   await caller.goto(url + '/tax'); await caller.waitForSelector('#start-calling');
-  assert.doesNotMatch(await caller.textContent('#view'), /Taxes|W-9/);
+  assert.doesNotMatch(await caller.textContent('#view'), /Taxes|Money to keep|1099|Deadlines|EIN|set aside/i, 'nothing from the Tax page');
+  // the one tax thing a caller does see: whether their own W-9 is on file (an owner just recorded Alex's)
+  assert.equal(await caller.textContent('#w9-line'), 'Tax form (W-9): on file.');
 
   log('owners: Future (ordered to-do, Free and Paid lists, steps), far right of the Owner tab; fits a phone; callers never see it');
   await admin.setViewportSize({ width: 1366, height: 900 });
@@ -793,9 +806,32 @@ try {
   const casey = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   watch(casey, 'casey');
   await casey.goto(url + '/team/');
+  // someone who joined before the current caller terms is asked once, before anything else opens
+  await env.DB.prepare("UPDATE users SET terms_version = '2020-01-01' WHERE email = 'casey@example.org'").run();
   await casey.fill('#l-email', 'casey@example.org'); await casey.fill('#l-pw', 'a long enough password'); await casey.click('#login-form button[type=submit]');
+  await casey.waitForSelector('#terms-form');
+  assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until the terms are agreed to');
+  assert.equal(await casey.locator('#terms-form .terms-list li').count(), CALLER_TERMS.points.length);
+  assert.ok(await casey.evaluate(() => document.documentElement.scrollWidth <= 390), 'the terms screen fits a phone');
+  await casey.screenshot({ path: out + 'cc-terms-phone.png', fullPage: true });
+  await casey.goto(url + '/team/#/leads'); await casey.waitForSelector('#terms-form'); // no way around it by URL
+  await casey.click('#terms-go');
+  await casey.waitForFunction(() => /Tick the box/.test(document.querySelector('#terms-form').textContent));
+  await casey.check('#terms-agree');
+  await casey.click('#terms-go');
   await casey.waitForSelector('text=Pick your niche');
+  assert.equal(await env.DB.prepare("SELECT terms_version FROM users WHERE email = 'casey@example.org'").first('terms_version'), CALLER_TERMS.version);
   assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until a niche is picked');
+  // recommended niches come first with a tag; niches on hold cannot be picked
+  assert.match(await casey.textContent('[data-niche="HVAC"] .niche-tag'), /Recommended/);
+  assert.equal(await casey.locator('[data-niche="Gyms"] .niche-tag').count(), 0);
+  assert.ok(await casey.isDisabled('[data-niche="Painters"]'), 'a niche on hold cannot be picked');
+  assert.match(await casey.textContent('[data-niche="Painters"]'), /On hold for now/);
+  assert.match(await casey.textContent('#niche-rec-note'), /good place to start/);
+  {
+    const order = await casey.locator('.niche-pick').evaluateAll((list) => list.map((b) => (b.classList.contains('hold') ? 2 : b.classList.contains('rec') ? 0 : 1)));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'recommended first, on hold last');
+  }
   assert.match(await casey.textContent('[data-niche="HVAC"]'), /Open · 4 spots left/, 'Bo works HVAC: 4 of 5 spots left');
   assert.match(await casey.textContent('[data-niche="Roofers"]'), /Open · 5 spots left/);
   LEAD_AUTOFILL.callersPerNiche = 1; // a full niche looks like this
@@ -821,13 +857,31 @@ try {
   await casey.click('#more-btn');
   assert.equal(await casey.locator('#dlg .more-grid a[data-view="niche"]').count(), 1, 'Niche is a page in More, once');
   await casey.click('#dlg-close');
-  await casey.click('[data-niche="Painters"]');
+  await casey.click('[data-niche="Gyms"]');
   await casey.waitForSelector('#niche-go');
   assert.match(await casey.textContent('#dlg-body'), /Roofers opens up for someone else/);
   await casey.screenshot({ path: out + 'cc-switch-niche-phone.png' });
   await casey.click('#niche-go');
-  await casey.waitForFunction(() => /Your niche: Painters/.test(document.querySelector('#view').textContent));
-  assert.equal(await env.DB.prepare("SELECT n.niche FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.email = 'casey@example.org'").first('niche'), 'Painters');
+  await casey.waitForFunction(() => /Your niche: Gyms/.test(document.querySelector('#view').textContent));
+  assert.equal(await env.DB.prepare("SELECT n.niche FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.email = 'casey@example.org'").first('niche'), 'Gyms');
+  // a new caller who has not called yet sees the first-week card, with the steps and their own countdown
+  await casey.waitForSelector('#first-week');
+  assert.match(await casey.textContent('#first-week'), /first/i);
+  assert.ok(!/\$\d|%/.test(await casey.textContent('#first-week')), 'no pay or price on the first-week card');
+  await casey.screenshot({ path: out + 'cc-first-week-phone.png', fullPage: true });
+  // their niche is put on hold later: they are sent back to the picker and told why
+  await env.DB.prepare("UPDATE caller_niches SET niche = 'Painters' WHERE user_id = (SELECT id FROM users WHERE email = 'casey@example.org')").run();
+  await casey.reload();
+  await casey.waitForSelector('#niche-held');
+  assert.match(await casey.textContent('#niche-held'), /Painters is on hold for now/);
+  assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until another niche is picked');
+  await casey.screenshot({ path: out + 'cc-niche-held-phone.png', fullPage: true });
+  await casey.click('[data-niche="Gyms"]');
+  await casey.waitForSelector('#niche-go');
+  assert.doesNotMatch(await casey.textContent('#dlg-body'), /opens up for someone else/, 'a niche on hold has no spot to give back');
+  await casey.click('#niche-go');
+  await casey.waitForSelector('#start-calling');
+  assert.match(await casey.textContent('#view'), /Your niche: Gyms/);
   await casey.context().close();
 
   log('owners change one caller\'s commission with the same confirm steps');

@@ -9,14 +9,16 @@ import { streak, leaderboard } from '../src/cc/stats.js';
 import { scoreLead, REQUIRED_FOR } from '../src/cc/queue.js';
 import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
-import { makeD1 } from './d1shim.js';
-import { LEAD_AUTOFILL } from '../src/config.js';
+import { makeD1, acceptTerms } from './d1shim.js';
+import { LEAD_AUTOFILL, CALLER_TERMS, CALLER_RULES, MEETINGS } from '../src/config.js';
 import { siteKey } from '../src/cc/checks.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };
 const PW = 'correct horse battery staple';
+// what the Create account form sends when the caller terms box is ticked
+const AGREE = { agree: true, termsVersion: CALLER_TERMS.version };
 
 async function setup() {
   const env = { DB: makeD1(), SITE_URL: BASE };
@@ -26,6 +28,7 @@ async function setup() {
   await add('tristan@gleyde.test', 'Tristan Kerr', 'admin', 'tristan');
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
   await add('bo@gleyde.test', 'Bo Caller', 'caller');
+  await acceptTerms(env);
   const cookies = {};
   for (const who of ['sam', 'tristan', 'alex', 'bo']) {
     const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '192.0.2.' + who.length }, body: JSON.stringify({ email: `${who}@gleyde.test`, password: PW }) }), env, ctx);
@@ -276,7 +279,7 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
     assert.ok(h >= 9 && h < 12);
     assert.deepEqual(x.with, [1, 2]);
   }
-  assert.ok(slots[0].start > Date.now() + 48 * 3600e3 - 1, 'minimum notice');
+  assert.ok(slots[0].start > Date.now() + MEETINGS.minNoticeHours * 3600e3 - 1, 'minimum notice');
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
   const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' , ...BOOK });
   assert.equal(book.status, 200, JSON.stringify(book.body));
@@ -398,7 +401,7 @@ test('streaks and calling hours', () => {
 
 test('create account: callers wait for an admin, founders confirm by email, nobody else becomes admin', async () => {
   const { env, api } = await setup();
-  const post = (body, e = env) => worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.7' }, body: JSON.stringify(body) }), e, ctx);
+  const post = (body, e = env) => worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.7' }, body: JSON.stringify({ ...AGREE, ...body }) }), e, ctx);
   const login = (email, password, e = env) => worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.8' }, body: JSON.stringify({ email, password }) }), e, ctx);
 
   assert.equal((await post({ name: 'Cy', email: 'cy@example.org', password: 'short' })).status, 400);
@@ -423,7 +426,7 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   assert.equal(cy.signup_source, null, 'no link tag');
 
   // a recruiting link tag (/team/?src=sef) is cleaned and saved, and owners see it on the Team list
-  const tagged = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.10' }, body: JSON.stringify({ name: 'Sef Student', email: 'sef@example.org', password: 'a long enough password', source: 'SEF<script>' }) }), env, ctx);
+  const tagged = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.10' }, body: JSON.stringify({ name: 'Sef Student', email: 'sef@example.org', password: 'a long enough password', source: 'SEF<script>', ...AGREE }) }), env, ctx);
   assert.equal(tagged.status, 200);
   const sef = (await api('sam', 'GET', '/users')).body.users.find((x) => x.email === 'sef@example.org');
   assert.equal(sef.signup_source, 'sefscript');
@@ -613,7 +616,19 @@ test('callers pick their own open niche, share it with up to the cap, switch any
     let c = (await api('alex', 'GET', '/me/niches')).body;
     assert.equal(c.niche, null); assert.equal(c.cap, 2);
     assert.equal(c.niches.length, LEAD_AUTOFILL.niches.length);
-    assert.ok(c.niches.every((n) => n.open && !n.mine && n.spotsLeft === 2));
+    const heldNames = LEAD_AUTOFILL.niches.filter((n) => n.hold).map((n) => n.name);
+    assert.ok(heldNames.length >= 1 && heldNames.includes('Barbers'), 'niches where the listed phone is often a personal cell are on hold');
+    assert.ok(c.niches.every((n) => (n.hold ? !n.open && n.spotsLeft === 0 && !n.recommended : n.open && !n.mine && n.spotsLeft === 2)));
+    assert.deepEqual(c.niches.filter((n) => n.hold).map((n) => n.name).sort(), [...heldNames].sort());
+    // recommended niches come first, niches on hold last, and a caller is never told why a niche is on hold
+    const rank = (n) => (n.hold ? 2 : n.recommended ? 0 : 1);
+    assert.deepEqual(c.niches.map(rank), c.niches.map(rank).sort((a, b) => a - b));
+    assert.ok(c.niches[0].recommended && c.niches.at(-1).hold);
+    assert.ok(!/personal cell|config\.js|Do Not Call/i.test(JSON.stringify(c)));
+    const onHold = await api('alex', 'PUT', '/me/niche', { niche: 'Barbers' });
+    assert.equal(onHold.status, 409, 'a niche on hold cannot be picked');
+    assert.equal(onHold.body.error, 'Barbers is on hold for now. Pick another niche.');
+    assert.match((await api('sam', 'PUT', '/me/niche', { niche: 'Barbers' })).body.error, /on hold: .*config\.js/, 'owners cannot pick it either, and are told where the setting is');
     assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Basket weavers' })).status, 400, 'only niches on the list');
     assert.equal((await api('alex', 'PUT', '/me/niche', { niche: '' })).status, 400, 'a caller cannot clear their niche');
     let r = await api('alex', 'PUT', '/me/niche', { niche: 'dentists' });
@@ -621,10 +636,10 @@ test('callers pick their own open niche, share it with up to the cap, switch any
     assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'Dentists');
     assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200, 'picking your own niche again is fine');
     // one spot left, then Tristan takes it and Dentists is full
-    assert.deepEqual((await api('bo', 'GET', '/me/niches')).body.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: true, spotsLeft: 1 });
+    assert.deepEqual((await api('bo', 'GET', '/me/niches')).body.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: true, spotsLeft: 1, recommended: true, hold: false });
     assert.equal((await api('tristan', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
     c = (await api('bo', 'GET', '/me/niches')).body;
-    assert.deepEqual(c.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: false, spotsLeft: 0 });
+    assert.deepEqual(c.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: false, spotsLeft: 0, recommended: true, hold: false });
     assert.ok(!/Alex|Tristan/.test(JSON.stringify(c)), 'no names in the niche list');
     const full = await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' });
     assert.equal(full.status, 409);
@@ -659,16 +674,19 @@ test('callers pick their own open niche, share it with up to the cap, switch any
   } finally { LEAD_AUTOFILL.callersPerNiche = cap; }
 });
 
-test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour notice', async () => {
+test('owners book any 30-minute slot 24/7; callers keep the hours and the minimum notice', async () => {
   const { env, api } = await setup();
   await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const ownerSlots = (await api('sam', 'GET', '/slots')).body;
   const callerSlots = (await api('alex', 'GET', '/slots')).body;
   assert.equal(ownerSlots.owner, true); assert.equal(callerSlots.owner, false);
-  const soon = Date.now() + 47 * 3600e3;
-  assert.ok(ownerSlots.slots.some((s) => s.start < soon), 'owners can book within 48 hours');
-  assert.ok(!callerSlots.slots.some((s) => s.start < Date.now() + 48 * 3600e3), 'callers keep the 48-hour notice');
+  const notice = MEETINGS.minNoticeHours * 3600e3;
+  assert.equal(MEETINGS.minNoticeHours, 24, 'a prospect who says yes today can meet tomorrow');
+  const soon = Date.now() + notice - 3600e3;
+  assert.ok(ownerSlots.slots.some((s) => s.start < soon), 'owners can book inside the notice period');
+  assert.ok(!callerSlots.slots.some((s) => s.start < Date.now() + notice), 'callers keep the minimum notice');
+  assert.ok(callerSlots.slots.some((s) => s.start < Date.now() + 48 * 3600e3), 'and can offer a time within two days');
   assert.ok(ownerSlots.slots.every((s) => s.start > Date.now() && s.end - s.start === 15 * 60e3 && (s.start / 60e3) % 30 === 0), 'future, 15 minutes, every 30 minutes');
   const hour = (t) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(t)));
   const wd = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(t));
@@ -698,7 +716,7 @@ test('accounts: waiting, deactivated, temporary passwords, reset links and the a
     return { status: r.status, body: await r.json() };
   };
   // a new sign-up waits for approval; only the right password learns that
-  assert.equal((await post('/signup', { name: 'Cy Caller', email: 'cy@x.test', password: PW, confirm: PW })).status, 200);
+  assert.equal((await post('/signup', { name: 'Cy Caller', email: 'cy@x.test', password: PW, confirm: PW, ...AGREE })).status, 200);
   assert.equal((await login('cy@x.test', 'wrong password here')).status, 401);
   const waiting = await login('cy@x.test', PW);
   assert.equal(waiting.status, 403); assert.match(waiting.body.error, /waiting for approval/);
@@ -750,7 +768,7 @@ test('call script: every niche has talk lines, placeholders are known, no prices
   const { CALL_SCRIPT } = await import('../src/cc/script.js');
   const { PACKAGES } = await import('../src/config.js');
   for (const n of LEAD_AUTOFILL.niches) assert.ok(CALL_SCRIPT.niches[n.name.toLowerCase()], `script lines for ${n.name}`);
-  const known = new Set(['business', 'owner', 'city', 'caller', ...Object.keys(CALL_SCRIPT.fallback)]);
+  const known = new Set(['business', 'owner', 'city', 'caller', 'callback', ...Object.keys(CALL_SCRIPT.fallback)]);
   const all = [...CALL_SCRIPT.steps.flatMap((s) => [s.h, ...s.t]), ...CALL_SCRIPT.objections.flatMap((o) => [o.q, ...o.a]),
     ...[CALL_SCRIPT.fallback, ...Object.values(CALL_SCRIPT.niches)].flatMap((t) => Object.values(t))];
   for (const line of all) {
@@ -773,6 +791,15 @@ test('call script: every niche has talk lines, placeholders are known, no prices
   for (const h of ['If the front desk answers', 'Opener (the owner is on the line)', 'Voicemail (under 20 seconds, only after a few tries)'])
     assert.match(CALL_SCRIPT.steps.find((s) => s.h === h).t[0], /with Gleyde Marketing/);
   assert.ok(CALL_SCRIPT.objections.some((o) => /Do not call/.test(o.a.join(' '))), 'do-not-call answer');
+  // voicemail: a caller never leaves a personal number. With no business line it gives the website only
+  const { callbackLine } = await import('../src/cc/script.js');
+  const vm = CALL_SCRIPT.steps.find((s) => /^Voicemail/.test(s.h)).t;
+  assert.match(vm[0], /\{callback\} Thanks!$/, 'the voicemail ends with the callback line');
+  assert.match(vm.join(' '), /Don't leave your own cell number/);
+  assert.doesNotMatch(callbackLine(''), /\d{3}/, 'no number is read out when there is no business line');
+  assert.match(callbackLine(''), /gleydemarketing\.com/);
+  assert.match(callbackLine('(517) 555-0100'), /Call us back at \(517\) 555-0100/);
+  assert.equal(CALL_SCRIPT.callback, callbackLine());
 });
 
 test('Stripe: payment link per deal, signed webhooks mark commission owed once', async () => {
@@ -1137,7 +1164,7 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
     assert.equal(book.status, 200, JSON.stringify(book.body));
     for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
     // a new caller signs up: the owners' notice goes to info@ only
-    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.77' }, body: JSON.stringify({ name: 'Cy New', email: 'cy@example.org', password: 'a long enough password' }) }), env, ctx);
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.77' }, body: JSON.stringify({ name: 'Cy New', email: 'cy@example.org', password: 'a long enough password', ...AGREE }) }), env, ctx);
     for (let i = 0; i < 50 && sent.length < 4; i++) await new Promise((r) => setTimeout(r, 10));
     // an owner approves them: they get a "your account is ready" email
     const cy = await env.DB.prepare("SELECT id FROM users WHERE email = 'cy@example.org'").first();
@@ -1337,13 +1364,13 @@ test('owner Discord alerts: bookings, new callers and payments post to #owners w
   const settle = async () => { await Promise.all(pending.splice(0)); };
   try {
     // no webhook set: nothing is posted
-    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify({ name: 'Nobody Here', email: 'nobody@example.org', password: 'a long enough password' }) }), env, ctx2);
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify({ name: 'Nobody Here', email: 'nobody@example.org', password: 'a long enough password', ...AGREE }) }), env, ctx2);
     await settle();
     assert.equal(posts.length, 0);
 
     env.DISCORD_OWNERS_WEBHOOK = 'https://discord.com/api/webhooks/123/abc-DEF_9';
     // new caller
-    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.21' }, body: JSON.stringify({ name: 'Jordan Lee', email: 'jordan@example.org', password: 'a long enough password' }) }), env, ctx2);
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.21' }, body: JSON.stringify({ name: 'Jordan Lee', email: 'jordan@example.org', password: 'a long enough password', ...AGREE }) }), env, ctx2);
     await settle();
     assert.match(posts.at(-1).content, /^🙋 New caller signed up: Jordan, waiting for approval/);
     assert.doesNotMatch(posts.at(-1).content, /jordan@example\.org|Lee/);
@@ -1384,7 +1411,7 @@ test('owner Discord alerts: bookings, new callers and payments post to #owners w
 
     // Discord down: the action still succeeds
     globalThis.fetch = async (url, init) => (String(url).startsWith('https://discord.com/') ? new Response('no', { status: 500 }) : realFetch(url, init));
-    const r = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.22' }, body: JSON.stringify({ name: 'Kim Park', email: 'kim@example.org', password: 'a long enough password' }) }), env, ctx2);
+    const r = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.22' }, body: JSON.stringify({ name: 'Kim Park', email: 'kim@example.org', password: 'a long enough password', ...AGREE }) }), env, ctx2);
     await settle();
     assert.equal(r.status, 200);
   } finally { globalThis.fetch = realFetch; }

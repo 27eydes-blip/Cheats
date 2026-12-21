@@ -7,7 +7,7 @@ import { importLeads } from '../src/cc/api.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { businessDay, deadlines, taxMode, membersOn, memberOf } from '../src/cc/tax.js';
 import { TAX } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };

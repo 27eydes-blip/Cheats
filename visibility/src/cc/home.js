@@ -1,7 +1,7 @@
 // Command Center home screens (/api/cc/home): a caller's own day, or the admins' team view.
 // Callers get only their own numbers, earnings and weekly goal: nothing about anyone else.
 
-import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
+import { CALLER_GOALS, CALLER_RULES, MEETINGS, PACKAGES } from '../config.js';
 import { ratesFor, ratesText, ensureCommissionSchema } from './commission.js';
 import { ensureStripeSchema } from '../stripe.js';
 import { localDate, zonedToUtc } from './calendar.js';
@@ -33,7 +33,7 @@ export async function homeData(env, me, now = Date.now()) {
   const all = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then((r) => r.results);
   await ensureCommissionSchema(env); // deal_terms: the monthly price each client actually signed at
   const [users, calls, meetings, deals] = await Promise.all([
-    all('SELECT u.id, u.name, u.role, u.daily_goal, u.active, u.created_at, n.niche FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id'),
+    all('SELECT u.id, u.name, u.role, u.daily_goal, u.active, u.created_at, u.approved_at, u.nudged_at, u.deactivated_at, n.niche FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id'),
     all('SELECT user_id, outcome, conversation, created_at FROM calls WHERE created_at >= ?', Math.min(wk, today - 400 * 86400e3)),
     all('SELECT m.id, m.booked_by, m.starts_at, m.status, m.created_at, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.created_at >= ? OR m.starts_at >= ?', Math.min(wk, mon), Math.min(mon, today)),
     all('SELECT d.caller_id, d.amount_cents, d.package, d.closed_at, t.monthly_cents FROM deals d LEFT JOIN deal_terms t ON t.deal_id = d.id WHERE d.closed_at >= ?', Math.min(wk, mon)),
@@ -60,7 +60,19 @@ export async function homeData(env, me, now = Date.now()) {
     const rates = await ratesFor(env, me.id);
     const mine = board.rows.find((r) => r.userId === me.id) || null;
     const myStreak = streak(calls.filter((c) => c.user_id === me.id).map((c) => c.created_at), goal, now);
+    // The first-week card (CALLER_RULES): shown until this person has logged a call. daysLeft counts down
+    // from the day they were approved. w9: whether an owner has recorded their W-9 (Owner > Taxes).
+    const mineRow = users.find((u) => u.id === me.id) || {};
+    const everCalled = Boolean(await env.DB.prepare('SELECT 1 FROM calls WHERE user_id = ? LIMIT 1').bind(me.id).first());
+    let w9 = null;
+    try { w9 = Boolean(await env.DB.prepare('SELECT 1 FROM tax_w9 WHERE user_id = ?').bind(me.id).first()); } catch { w9 = null; /* the Taxes page has not been opened yet, so the table is not there */ }
+    const startedAt = Math.max(mineRow.approved_at || mineRow.created_at || 0, CALLER_RULES.from);
+    const realCaller = mineRow.role === 'caller'; // an owner looking at the caller version of Home is not a new caller
+    if (!realCaller) w9 = null;
+    const firstWeek = realCaller && !everCalled
+      ? { days: CALLER_RULES.firstCallDays, daysLeft: Math.min(CALLER_RULES.firstCallDays, Math.max(0, CALLER_RULES.firstCallDays - Math.floor((now - startedAt) / 86400e3))) } : null;
     return {
+      firstWeek, w9,
       game: await loadGame(env, me.id, { todayStart: today, todayEnd: tomorrow, streak: myStreak }),
       role: 'caller',
       today: { dials: mineToday.length, conversations: mineToday.filter((c) => c.conversation).length, booked: mineToday.filter((c) => c.outcome === 'booked').length, goal, conversationGoal: CALLER_GOALS.dailyConversations },
@@ -108,8 +120,26 @@ export async function homeData(env, me, now = Date.now()) {
     };
   }).sort((a, b) => b.dialsToday - a.dialsToday || a.name.localeCompare(b.name));
   const owed = await env.DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount_cents), 0) cents FROM commissions WHERE client_paid_at IS NOT NULL AND paid_at IS NULL').first();
-  const pending = users.filter((u) => !u.active && u.role === 'caller' && !calls.some((c) => c.user_id === u.id) && u.created_at >= now - 60 * 86400e3);
+  // waiting for a first approval: a paused (deactivated) account is not a new sign-up
+  const pending = users.filter((u) => !u.active && !u.deactivated_at && u.role === 'caller' && !calls.some((c) => c.user_id === u.id) && u.created_at >= now - 60 * 86400e3);
   const unowned = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to IS NULL AND status IN ${CALLABLE}`).first('n')) || 0;
+  // The first-week rule (CALLER_RULES): active callers who have never logged a call, firstCallDays or more
+  // after they could start. Owners decide what happens (remind or pause on the Team page); nothing is automatic.
+  const everCalled = new Set(lastCall.map((x) => x.user_id));
+  const noCallsYet = active.filter((u) => u.role === 'caller' && !everCalled.has(u.id))
+    .map((u) => ({ id: u.id, name: u.name, days: Math.max(0, Math.floor((now - Math.max(u.approved_at || u.created_at || 0, CALLER_RULES.from)) / 86400e3)), nudgedAt: u.nudged_at || null }))
+    .filter((u) => u.days >= CALLER_RULES.firstCallDays);
+  // An owner with no saved weekly hours is left out of the meeting calendar while the other owner has some,
+  // so prospects can book times that owner never agreed to.
+  const hours = new Set((await all('SELECT DISTINCT user_id FROM availability')).map((r) => r.user_id));
+  const owners = active.filter((u) => u.role === 'admin');
+  const noHours = owners.some((u) => hours.has(u.id)) ? owners.filter((u) => !hours.has(u.id)).map((u) => ({ id: u.id, name: u.name })) : [];
+  // Wrong numbers: when a lot of logged calls reach one, the lead list needs a phone check before callers get it.
+  const wrong = (await env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN outcome = 'wrong_number' THEN 1 ELSE 0 END), 0) w FROM calls").first()) || { n: 0, w: 0 };
+  const wrongPct = wrong.n ? Math.round((100 * wrong.w) / wrong.n) : 0;
+  // the newest backup an owner downloaded (Owner > Team), for the "keep a copy outside Cloudflare" reminder
+  let lastBackup = null;
+  try { lastBackup = await env.DB.prepare("SELECT MAX(created_at) t FROM activity_log WHERE action = 'backup_downloaded'").first('t'); } catch { lastBackup = null; }
   return {
     role: 'admin',
     today: span(today, tomorrow), week: span(wk),
@@ -127,6 +157,9 @@ export async function homeData(env, me, now = Date.now()) {
       noNiche: callers.filter((c) => !c.niche).map((c) => ({ id: c.id, name: c.name })),
       unownedLeads: unowned,
       payoutsOwed: { count: owed?.n || 0, cents: owed?.cents || 0 },
+      noCallsYet, noHours,
+      wrongNumbers: { calls: wrong.n, wrong: wrong.w, pct: wrongPct, warn: wrong.n >= CALLER_RULES.wrongNumbers.minCalls && wrongPct >= CALLER_RULES.wrongNumbers.warnPct },
+      backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - 7 * 86400e3 },
     },
     upcoming: upcoming(false),
     team,

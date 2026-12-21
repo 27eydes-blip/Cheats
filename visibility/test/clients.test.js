@@ -4,7 +4,7 @@ import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { mentions, monthOf, prevMonth, defaultQuestions } from '../src/cc/clients.js';
 import { CLIENT_TOOLKIT } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';

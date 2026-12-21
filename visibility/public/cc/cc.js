@@ -123,8 +123,22 @@ function pwBox(input) {
 }
 // create account
 // one of: login, signup, forgot, reset
+// The caller terms on Create account (CALLER_TERMS in src/config.js, from GET /api/cc/terms). The version
+// shown goes back with the sign-up, so the server knows which text the person agreed to.
+let TERMS = null;
+function termsList(t) {
+  return [el('h3', { class: 'terms-h', text: 'Caller terms' }), el('ol', { class: 'terms-list' }, t.points.map((x) => el('li', { text: x })))];
+}
+async function loadSignupTerms() {
+  const box = $('#s-terms');
+  try {
+    TERMS = (await api('GET', '/terms')).terms;
+    put(box, termsList(TERMS));
+  } catch { TERMS = null; put(box, el('p', { class: 'small form-status error m-0', text: 'The caller terms did not load. Check your connection and open Create account again.' })); }
+}
 const authMode = (mode) => {
   const m = mode === true ? 'signup' : mode || 'login';
+  if (m === 'signup') loadSignupTerms();
   $('#login-form').hidden = m !== 'login'; $('#to-signup-wrap').hidden = m !== 'login';
   $('#signup-form').hidden = m !== 'signup'; $('#forgot-form').hidden = m !== 'forgot'; $('#reset-form').hidden = m !== 'reset';
   ({ login: $('#l-email'), signup: $('#s-name'), forgot: $('#f-email'), reset: $('#r-pw') })[m].focus();
@@ -166,17 +180,24 @@ let SIGNUP_SOURCE = null, SRC_IN_LINK = false;
     q.delete('src'); history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
   } else { try { SIGNUP_SOURCE = sessionStorage.getItem('cc-signup-source'); } catch { /* private mode */ } }
 }
+// ticking the terms box clears the "tick the box" message
+$('#s-agree').addEventListener('change', () => { const st = $('#signup-status'); if ($('#s-agree').checked && /Tick the box/.test(st.textContent)) status(st, ''); });
 $('#signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#signup-status'), btn = $('#signup-form button[type=submit]');
   btn.disabled = true;
   try {
     if ($('#s-pw').value !== $('#s-pw2').value) { status(st, 'The two passwords do not match.', false); $('#s-pw2').focus(); btn.disabled = false; return; }
-    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value, source: SIGNUP_SOURCE });
-    $('#s-pw').value = ''; $('#s-pw2').value = '';
+    if (!$('#s-agree').checked) { status(st, 'Tick the box to agree to the caller terms.', false); $('#s-agree').focus(); btn.disabled = false; return; }
+    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value, source: SIGNUP_SOURCE, agree: true, termsVersion: TERMS?.version || null });
+    $('#s-pw').value = ''; $('#s-pw2').value = ''; $('#s-agree').checked = false;
     saveKeep($('#s-keep').checked); $('#l-keep').checked = $('#s-keep').checked; $('#l-email').value = $('#s-email').value;
     status(st, r.message);
-  } catch (err) { status(st, err.message, false); }
+  } catch (err) {
+    status(st, err.message, false);
+    // the terms changed while the form was open: show the new text and ask for the tick again
+    if (/terms were just updated/.test(err.message)) { $('#s-agree').checked = false; loadSignupTerms(); }
+  }
   btn.disabled = false;
 });
 {
@@ -204,10 +225,32 @@ async function boot() {
       el('p', { text: 'You signed in with a temporary password. Choose a new one that only you know. After saving, sign in again with it.' }), passwordForm()));
     return;
   }
+  if (ME.needsTerms) { clearNav(); viewTerms($('#view')); return; }
   if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   renderNav();
   if (!location.hash) location.hash = '#/home';
   route();
+}
+// A caller who joined before the current caller terms reads and accepts them once; nothing else opens
+// until they do (the server enforces this too).
+function viewTerms(view) {
+  const t = CFG.callerTerms;
+  const ack = el('input', { type: 'checkbox', id: 'terms-agree' });
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const go = el('button', { class: 'btn', type: 'submit', id: 'terms-go', text: 'Agree and continue' });
+  put(view, el('form', { class: 'panel narrow', id: 'terms-form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (!ack.checked) { status(st, 'Tick the box to agree to the caller terms.', false); ack.focus(); return; }
+    go.disabled = true;
+    try { await api('POST', '/me/terms', { agree: true, version: t.version }); await boot(); }
+    catch (err) { status(st, err.message, false); go.disabled = false; if (/just updated/.test(err.message)) setTimeout(boot, 1500); }
+  } }, el('h1', { text: 'Caller terms' }),
+  el('p', { class: 'muted', text: `Hi ${ME.name.split(' ')[0]}. Before you carry on, please read how calling for us works and agree to it. It takes a minute, and you only do it once.` }),
+  el('div', { class: 'terms-box' }, el('ol', { class: 'terms-list' }, t.points.map((x) => el('li', { text: x })))),
+  el('label', { class: 'check mt-1' }, ack, el('span', { text: 'I am 18 or older and I agree to these caller terms.' })),
+  el('div', { class: 'actions start mt-2' }, go), st,
+  el('p', { class: 'small muted', text: 'Questions first? Ask Sam or Tristan before you agree.' })));
+  ack.focus();
 }
 // Callers pick their own niche right after they are approved: nothing else opens until they have one.
 const needsNiche = () => ME && !isAdmin() && !ME.niche;
@@ -303,7 +346,7 @@ for (const id of ['view', 'dlg-body']) new MutationObserver(() => labelTables(do
 window.addEventListener('hashchange', route);
 async function route() {
   if (STALE) { location.reload(); return; } // a newer deploy is live: load it on this page switch
-  if (!ME || ME.mustChangePassword) return;
+  if (!ME || ME.mustChangePassword || ME.needsTerms) return;
   if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
@@ -498,6 +541,7 @@ async function viewHome(view) {
       el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
       discordCard(),
       newYearCard(),
+      firstWeekCard(h),
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
@@ -505,7 +549,9 @@ async function viewHome(view) {
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.callbackAt == null ? 'no time set' : `${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}`}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming meetings', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
-          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
+          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }),
+          h.w9 == null ? null : el('p', { class: 'small muted m-0', id: 'w9-line', text: h.w9 ? 'Tax form (W-9): on file.' : 'Tax form (W-9): not on file yet. Send it in your first week so nothing holds up your pay later. Ask us how to send it, and never post it in a chat.' }),
+          el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'meetings booked')),
           el('a', { href: '#/stats', class: 'small', text: 'See your stats' })),
         teamGoal), discordLink());
@@ -519,6 +565,10 @@ async function viewHome(view) {
     ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/allleads' })),
     a.unownedLeads ? { text: `${plural(a.unownedLeads, 'lead')} ${a.unownedLeads === 1 ? 'has' : 'have'} no caller yet.`, href: '#/team' } : null,
     a.payoutsOwed.count ? { text: `${plural(a.payoutsOwed.count, 'payout')} owed, ${money(a.payoutsOwed.cents)} total.`, href: '#/payouts' } : null,
+    ...(a.noCallsYet || []).map((u) => ({ text: `${u.name} has made no calls in ${plural(u.days, 'day')}. Send a reminder or deactivate the account.`, href: '#/team' })),
+    ...(a.noHours || []).map((u) => ({ text: `${u.name} has not saved meeting hours, so the calendar offers times without checking with them.`, href: '#/meetings' })),
+    a.wrongNumbers?.warn ? { text: `${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%) reached a wrong number. The lead list needs a phone check.`, href: '#/teamstats' } : null,
+    a.backup?.due ? { text: a.backup.lastAt ? `The last backup was downloaded ${fmtTime(a.backup.lastAt)}. Download a new one this week.` : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/team' } : null,
   ].filter(Boolean);
   const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'meetings booked'), tile(pct(s.bookingRate), 'booking rate')));
   const p = h.pipeline;
@@ -536,9 +586,23 @@ async function viewHome(view) {
         el('thead', {}, el('tr', {}, ['Caller', 'Niche', 'Last active', 'Dials today', 'Booked this week', 'Leads left'].map((c, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: c })))),
         el('tbody', {}, h.callers.map((c) => el('tr', {}, el('td', { text: c.name }), el('td', { text: c.niche || 'None' }), el('td', { text: c.lastActive ? fmtTime(c.lastActive) : 'Never' }),
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
-        : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
+        : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' }),
+        a.wrongNumbers?.calls ? el('p', { class: 'small muted m-0 mt-1', id: 'wrong-numbers', text: `Wrong numbers so far: ${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%).` }) : null),
       card('Upcoming meetings', upcomingList(h.upcoming, true)),
       teamGoal, weeklyCard()), discordLink());
+}
+
+// A new caller's first week (CALLER_RULES in config.js): shown on Home until their first call is logged.
+function firstWeekCard(h) {
+  const f = h.firstWeek;
+  if (!f) return null;
+  const left = f.daysLeft === 0 ? 'Your first week is up, so make your first calls today.' : `${plural(f.daysLeft, 'day')} left in your first week.`;
+  return el('section', { class: 'home-card wide first-week', id: 'first-week' }, el('h2', { text: 'Your first week' }),
+    el('ol', { class: 'first-week-list' },
+      el('li', {}, el('b', { text: 'Kickoff call (20 minutes). ' }), 'Reply to your welcome email, or message us in the team chat, with two times that work. We do one practice call together, then your first real calls.'),
+      el('li', {}, el('b', { text: 'Make your first calls. ' }), `${left} After ${f.days} days with no calls, your leads may go back to the pool.`),
+      el('li', {}, el('b', { text: 'Send your W-9. ' }), 'It is the IRS form for contractors (search "IRS Form W-9"). Ask us how to send it, and never post it in a chat.')),
+    el('a', { class: 'btn', href: '#/call', text: 'Make a first call' }));
 }
 
 // Owners only, while the New Year rate is on: the deadline and the rate, so the closing call quotes it
@@ -577,7 +641,7 @@ function scriptPanel(lead) {
   const sc = CFG.script;
   const key = String(lead.industry || '').trim().toLowerCase();
   const talk = sc.niches[key] || sc.niches[key + 's'] || sc.fallback;
-  const vals = { business: lead.business, owner: lead.owner || 'there', city: lead.city || 'your area', caller: ME.name.split(' ')[0], fromPrice: sc.fromPrice, ...talk };
+  const vals = { business: lead.business, owner: lead.owner || 'there', city: lead.city || 'your area', caller: ME.name.split(' ')[0], fromPrice: sc.fromPrice, callback: sc.callback || '', ...talk };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? fill(String(vals[k])) : m));
   const lines = (arr, tip) => arr.map((t) => el('p', { class: tip ? 'say-tip' : null, text: fill(t) }));
   return el('aside', { class: 'panel script', 'aria-label': 'Call script' }, el('h2', { text: 'Call script' }),
@@ -785,7 +849,7 @@ function bookingForm(lead, done, extra = () => ({})) {
       } catch (e) { status(st, e.message, false); return false; }
     };
     put(box, el('h2', { text: 'Book the 15-minute call with Sam and Tristan' }),
-      el('p', { class: 'small muted', text: `${owner ? 'As an owner you can book any 30-minute slot, any day, any hour (Google Meet, 15 minutes). Callers and the website only see your saved hours, at least 48 hours ahead.' : 'Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead).'} Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
+      el('p', { class: 'small muted', text: `${owner ? `As an owner you can book any 30-minute slot, any day, any hour (Google Meet, 15 minutes). Callers and the website only see your saved hours, at least ${CFG.meetings.minNoticeHours} hours ahead.` : `Same open times as the Book a meeting calendar on the website (Google Meet, at least ${CFG.meetings.minNoticeHours} hours ahead).`} Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
       el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
       dayH, times, theirs,
       el('h3', { class: 'mt-2', text: 'Closing brief' }),
@@ -1055,7 +1119,7 @@ async function viewCalendar(view, keep = {}) {
         : el('p', { class: 'muted small', text: 'No meetings this day.' }),
       el('h3', { text: 'Open times to book' }),
       d.open.length ? [el('div', { class: 'mc-open', role: 'list', 'aria-label': 'Open times' }, d.open.map((x) => el('span', { class: 'mc-time', role: 'listitem', text: timeFmt.format(new Date(x.start)) }))),
-        el('p', { class: 'small muted', text: ownerView() ? 'These are the times callers and the website can book (your saved hours, at least 48 hours ahead). You can still book any time from the Call tab.' : 'Offer these times on your calls, then book the one they pick from the Call tab.' })]
+        el('p', { class: 'small muted', text: ownerView() ? `These are the times callers and the website can book (your saved hours, at least ${CFG.meetings.minNoticeHours} hours ahead). You can still book any time from the Call tab.` : 'Offer these times on your calls, then book the one they pick from the Call tab.' })]
         : el('p', { class: 'muted small', text: k < todayK ? 'This day has passed.' : 'No open times this day.' }));
   };
 
@@ -1268,11 +1332,16 @@ async function viewCompliance(view) {
     el('div', { class: 'panel' }, el('h2', { text: 'Rules for every call' }), el('ul', {},
       el('li', { text: `Call only between ${h(ch.default.start)} and ${h(ch.default.end)} in the lead’s local time (federal rule). Some states are stricter: see below. The caller screen checks this for you.` }),
       el('li', { text: 'Honour every “do not call me” request at once: tap “Do not call”. The number is blocked for everyone.' }),
-      el('li', { text: 'Say your name, that you are calling for Gleyde Technologies, and why, at the start of the call.' }),
-      el('li', { text: 'Only say things the free check actually found. Never promise rankings, “page one”, or that ChatGPT or Google will recommend them.' }),
+      el('li', { text: 'Say your name, that you are calling for Gleyde Marketing, and why, at the start of the call.' }),
+      el('li', { text: 'Never say you checked, tested or found a problem with their website. Never promise rankings, “page one”, or that ChatGPT or Google will recommend them.' }),
+      el('li', { text: 'Never say a price, a plan or a deal: that is covered on the 15-minute call. Never name the owners: say “our team”.' }),
       el('li', { text: 'Never say or imply we work for, with, or on behalf of Google, OpenAI or any AI company.' }),
       el('li', { text: 'Call business numbers only, by hand. No robocalls, no prerecorded messages, no auto-dialers, and no texts without written consent.' }),
+      el('li', { text: 'On a voicemail, never leave your own cell number.' }),
       el('li', { text: 'If unsure, do not call, and ask Sam or Tristan.' }))),
+    CFG.callerTerms ? el('div', { class: 'panel', id: 'caller-terms' }, el('h2', { text: ownerView() ? 'Caller terms (what every caller agrees to)' : 'Your caller terms' }),
+      el('p', { class: 'small muted', text: ownerView() ? `Version ${CFG.callerTerms.version}. Callers tick "I agree" to these when they create an account; anyone who joined earlier is asked at their next sign-in. The words live in CALLER_TERMS in config.js. They have not been reviewed by a lawyer.` : 'You agreed to these when you joined.' }),
+      el('ol', { class: 'terms-list' }, CFG.callerTerms.points.map((x) => el('li', { text: x })))) : null,
     el('div', { class: 'panel' }, el('h2', { text: 'Calling hours by state (draft, confirm with counsel)' }), el('table', { class: 'tbl' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Where' }), el('th', { scope: 'col', text: 'Allowed local time' }))),
       el('tbody', {}, el('tr', {}, el('td', { text: 'All other states (federal)' }), el('td', { text: `${h(ch.default.start)} to ${h(ch.default.end)}` })),
@@ -1647,16 +1716,18 @@ async function viewNiche(view, first = false) {
     go.addEventListener('click', () => choose(name, [go]));
     openDialog(`Switch to ${name}?`, el('div', {},
       el('p', { text: d.releasable
-        ? `Your ${d.releasable === 1 ? 'one uncalled or callback lead' : `${d.releasable} uncalled and callback leads`} in ${d.niche} go back to the pool and are shared out to the others working ${d.niche}. Meetings you already booked stay yours, and so does your pay for them.`
+        ? `Your ${d.releasable === 1 ? 'one uncalled or callback lead' : `${d.releasable} uncalled and callback leads`} in ${d.niche} ${d.held ? 'go back to the pool' : `go back to the pool and are shared out to the others working ${d.niche}`}. Meetings you already booked stay yours, and so does your pay for them.`
         : `Meetings you already booked stay yours, and so does your pay for them.` }),
-      el('p', { text: `Your list then fills with up to ${d.perCaller} new ${name} businesses. Your spot in ${d.niche} opens up for someone else, so it may be full if you want it back.` }),
+      // a niche on hold has no spot to give back
+      el('p', { text: `Your list then fills with up to ${d.perCaller} new ${name} businesses.${d.held ? '' : ` Your spot in ${d.niche} opens up for someone else, so it may be full if you want it back.`}` }),
       el('div', { class: 'actions start mt-2' }, go, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => $('#dlg').close() }))));
     go.focus();
   };
   const btns = [];
   const card = (n) => {
-    const b = el('button', { type: 'button', class: 'niche-pick' + (n.mine ? ' mine' : n.open ? '' : ' taken'), 'data-niche': n.name, disabled: !n.open || null, 'aria-current': n.mine ? 'true' : null },
-      el('b', { text: n.name }), el('span', { text: n.mine ? 'Your niche' : n.open ? `Open \u00b7 ${n.spotsLeft} ${n.spotsLeft === 1 ? 'spot' : 'spots'} left` : 'Full' }));
+    const b = el('button', { type: 'button', class: 'niche-pick' + (n.mine ? ' mine' : n.open ? '' : ' taken') + (n.recommended ? ' rec' : '') + (n.hold ? ' hold' : ''), 'data-niche': n.name, disabled: !n.open || null, 'aria-current': n.mine && !n.hold ? 'true' : null },
+      el('b', { text: n.name }), n.recommended ? el('span', { class: 'niche-tag', text: 'Recommended' }) : null,
+      el('span', { text: n.hold ? 'On hold for now' : n.mine ? 'Your niche' : n.open ? `Open \u00b7 ${n.spotsLeft} ${n.spotsLeft === 1 ? 'spot' : 'spots'} left` : 'Full' }));
     if (n.open) { btns.push(b); b.addEventListener('click', d.niche ? () => confirmSwitch(n.name) : askFirst({ title: `Pick ${n.name}?`, text: `You call only ${n.name} businesses. You can switch to another open niche later.`, yes: `Pick ${n.name}` }, () => choose(n.name, btns))); }
     return b;
   };
@@ -1669,12 +1740,17 @@ async function viewNiche(view, first = false) {
     [`${d.perCaller} new leads at a time`, `Your list always holds ${d.perCaller} businesses you have not called yet. Each call you log puts a fresh one in its place, so you never run out.`],
     ['Switch any time', 'Pick any open niche. Your uncalled leads go back to the pool; meetings you booked stay yours.'],
   ];
+  // their niche was put on hold (config.js): they pick another one before anything else opens
+  const held = d.held ? d.niche : null;
+  const anyRec = d.niches.some((n) => n.recommended);
   put(view, el('div', { class: 'panel niche-page' },
-    el('h1', { text: first ? 'Pick your niche' : 'Niche' }),
-    el('p', { class: 'muted', text: first
+    el('h1', { text: held ? 'Pick a new niche' : first ? 'Pick your niche' : 'Niche' }),
+    held ? el('p', { class: 'form-status error', id: 'niche-held', role: 'status', text: `${held} is on hold for now, because the phone numbers listed for these businesses are often personal cells. Pick another niche below. Your ${held} businesses that have not been called go back to the pool, and meetings you booked stay yours.` }) : null,
+    held ? null : el('p', { class: 'muted', text: first
       ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Up to ${d.cap} people can work each niche, and every business goes to one of you only, so your list is yours alone. Your list holds ${d.perCaller} new businesses at a time, and each call you log puts a fresh one in its place. You can switch to another open niche later.`
       : 'The kind of business you call. You picked it when you joined, and you can switch to any open niche here whenever you like.' }),
-    !first && d.niche ? el('div', { class: 'niche-now', role: 'status' }, el('span', { class: 'small muted', text: 'Your niche' }), el('b', { text: d.niche }),
+    anyRec ? el('p', { class: 'small muted', id: 'niche-rec-note', text: 'Niches marked Recommended are a good place to start: one new customer is worth a lot to those businesses, so their owners are more willing to take a meeting.' }) : null,
+    !first && d.niche && !held ? el('div', { class: 'niche-now', role: 'status' }, el('span', { class: 'small muted', text: 'Your niche' }), el('b', { text: d.niche }),
       el('span', { class: 'small muted', text: `${plural(d.releasable, 'open lead')} on your list` })) : null,
     first ? null : el('ol', { class: 'niche-how' }, how.map(([t, x]) => el('li', {}, el('b', { text: t }), el('span', { text: x })))),
     open ? null : el('p', { class: 'form-status error', text: 'Every niche is full right now. Ask an owner to free up a spot.' }),
@@ -1723,6 +1799,7 @@ function accountDialog(u, done) {
   openDialog(approve ? 'Approve this account?' : 'Deactivate this account?', el('div', {},
     el('dl', { class: 'kv' }, el('dt', { text: 'Name' }), el('dd', { text: u.name }), el('dt', { text: 'Email' }), el('dd', { text: u.email }), el('dt', { text: 'Signed up' }), el('dd', { text: fmtTime(u.created_at) }), el('dt', { text: 'Came from' }), el('dd', { text: u.signup_source || 'No link tag' })),
     el('p', { text: approve ? 'They will be able to sign in. First they pick an open niche (they only see which niches are open, never who has the others), then their own leads fill in and they can log calls.' : 'They will be signed out right away and cannot sign in. Their uncalled and callback leads go back to the pool. You can approve them again later.' }),
+    approve ? el('p', { class: 'small', id: 'acct-kickoff', text: 'The approval email tells them one of you will set up a 20-minute kickoff call in the next two days (a practice call, then their first real calls), that first calls should happen in their first 7 days, and that you will ask for a W-9. Plan the kickoff before you approve.' }) : null,
     el('p', { class: 'small muted', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name exactly as shown above.' }),
     el('label', { class: 'check' }, ack, el('span', { text: approve ? 'I know this person and want them on the team.' : 'I understand what deactivating does.' })),
     el('div', { class: 'field mt-1' }, el('label', { for: 'acct-confirm', text: `Type "${u.name}" to confirm` }), typed),
@@ -1770,18 +1847,30 @@ function sourceSummary(users) {
   return parts.length ? el('p', { class: 'small muted', 'data-sources': '', text: `Caller sign-ups by link tag: ${parts.join(' · ')}` }) : null;
 }
 async function viewTeam(view, msg) {
-  const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
+  const [{ users, rules }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
   const auto = niches.autofill;
   const names = [...new Set([...auto.niches.map((n) => n.name), ...niches.industries])];
   const inNiche = (name) => users.filter((u) => u.active && u.niche && u.niche.trim().toLowerCase() === name.toLowerCase()).map((u) => u.name);
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   if (msg) status(st, msg);
   const patch = (u, body, okMsg) => async () => { try { await api('PATCH', `/users/${u.id}`, body); status(st, okMsg); } catch (e) { status(st, e.message, false); } };
-  const pending = users.filter((u) => !u.active && u.role === 'caller');
+  const pending = users.filter((u) => !u.active && u.role === 'caller' && !u.deactivated_at);
+  // the first-week rule: active callers with no calls yet, longest wait first
+  const idle = users.filter((u) => u.idle_days != null).sort((a, b) => b.idle_days - a.idle_days);
+  const late = idle.filter((u) => u.idle_days >= rules.firstCallDays);
+  const nudge = (u) => el('button', { class: 'btn small ghost', type: 'button', 'data-nudge': String(u.id), text: 'Send reminder', onclick: askFirst({ title: `Send ${u.name} a reminder?`, text: ['They get one email from the company address now. It asks for two times for a quick call with one of you, and says that leads may go back to the pool after 7 days with no calls.', u.nudged_at ? `Last reminder: ${fmtTime(u.nudged_at)}.` : 'No reminder sent yet.'], yes: 'Send reminder' }, async (btn) => {
+    btn.disabled = true;
+    try { const r = await api('POST', `/users/${u.id}/nudge`, {}); await viewTeam(view, r.message); } catch (e) { status(st, e.message, false); btn.disabled = false; }
+  }) });
   put(view, el('h1', { text: 'Team' }), st,
     pending.length ? el('div', { class: 'panel' }, el('h2', { text: `Waiting for approval (${pending.length})` }),
       el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}${u.signup_source ? ` · from "${u.signup_source}"` : ''}` })),
         el('button', { class: 'btn small', type: 'button', text: 'Review…', 'data-approve': String(u.id), onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
+    idle.length ? el('div', { class: 'panel', id: 'first-calls' }, el('h2', { text: `No calls yet (${idle.length})` }),
+      el('p', { class: 'small muted', text: `The first-week rule: a caller should log a first call within ${rules.firstCallDays} days of being approved. ${late.length ? `${late.length === 1 ? 'One caller is' : `${late.length} callers are`} past that.` : 'Nobody is past that yet.'} Nothing happens on its own: send a reminder, or pause the account with Deactivate (their uncalled leads go back to the pool, and you can approve them again later).` }),
+      el('ul', { class: 'plain-list' }, idle.map((u) => el('li', { class: 'row' + (u.idle_days >= rules.firstCallDays ? ' overdue' : '') },
+        el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.niche || 'no niche yet'} · ${plural(u.idle_days, 'day')} with no calls${u.nudged_at ? ` · reminded ${fmtTime(u.nudged_at)}` : ''}` })),
+        nudge(u), el('button', { class: 'btn small ghost', type: 'button', 'data-pause': String(u.id), text: 'Deactivate…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
     sourceSummary(users),
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Commission', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, users.map((u) => {
@@ -1798,9 +1887,9 @@ async function viewTeam(view, msg) {
           el('td', {}, owner ? '—' : goal),
           el('td', {}, owner ? '—' : el('div', { class: 'commission-cell' }, el('span', { class: 'small', text: u.setup_pct != null ? `${rateText({ setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months })} (custom)` : shortRate(CFG.commission) }),
             el('button', { class: 'linkish small', type: 'button', 'data-commission': String(u.id), text: 'Change…', onclick: () => commissionDialog(u, (m) => viewTeam(view, m)) }))),
-          el('td', { text: u.active ? 'Active' : 'Inactive' }),
+          el('td', { text: u.active ? (owner || u.terms_version ? 'Active' : 'Active · terms not accepted yet') : u.deactivated_at ? 'Deactivated' : 'Waiting for approval' }),
           el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
-            : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
+            : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : u.deactivated_at ? 'Approve again…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
     el('p', { class: 'small muted', text: `Caller commission is ${rangeText(CFG.commission)}, of the setup fee and months 1-${CFG.commission.months}. Press Change… to set one caller's rate. Callers see only their own rate, never the range.` }),
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
@@ -1808,7 +1897,8 @@ async function viewTeam(view, msg) {
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
       el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) each person has ${auto.perCaller} new businesses at a time, nearest to ${auto.home || 'home'} first, and every call they log puts a fresh one in its place. When someone leaves a niche, their uncalled businesses go back to the pool for the next person. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Working it'].map((t) => el('th', { scope: 'col', text: t })))),
-        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: inNiche(n.name).length ? `${inNiche(n.name).join(', ')} (${inNiche(n.name).length} of ${auto.callersPerNiche})` : 'Nobody yet' })))))),
+        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { class: 'niche-name' }, n.name, n.recommended ? el('span', { class: 'pill ok', text: 'Recommended' }) : null, n.hold ? el('span', { class: 'pill muted', text: 'On hold' }) : null), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: inNiche(n.name).length ? `${inNiche(n.name).join(', ')} (${inNiche(n.name).length} of ${auto.callersPerNiche})` : 'Nobody yet' })))))),
+      el('p', { class: 'small muted', id: 'niche-steer-note', text: `Recommended niches are where one new customer is worth $1,000 or more to the owner; callers see them first. Niches on hold cannot be picked and hand out no businesses: their listed phone is often a personal cell, so they wait until numbers are checked against the national Do Not Call registry. ${auto.handOutStates ? `Callers are only given businesses in ${auto.handOutStates.join(', ')} until the other states' calling rules have been checked.` : ''} All three are set in LEAD_AUTOFILL in config.js.` }),
       el('p', { class: 'small muted', text: auto.credit })),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))
@@ -1822,6 +1912,7 @@ const ACTIVITY = {
   meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', deal_deleted: 'Deleted deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
   availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received', billing_started: 'Started monthly billing',
+  terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
 };
 async function viewActivity(view, before) {

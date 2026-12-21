@@ -5,12 +5,15 @@ import { hashPassword } from '../src/cc/auth.js';
 import { rankBoard, boardRange, emailHash } from '../src/cc/board.js';
 import { localDate } from '../src/cc/calendar.js';
 import { LEADERBOARD, MEETINGS } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };
 const PW = 'correct horse battery staple';
-const TEST_EMAIL = 'tristan.martin.kerr@gmail.com';
+// Stands in for the owners' real test account. Its address is kept out of this public repo (config.js
+// holds only its hash), so the tests add the hash of this made-up address to the hidden list instead.
+const TEST_EMAIL = 'owner-test@gleyde.test';
+LEADERBOARD.hiddenFromCallers.push(await emailHash(TEST_EMAIL));
 
 async function setup() {
   const env = { DB: makeD1(), SITE_URL: BASE };
@@ -20,6 +23,7 @@ async function setup() {
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
   await add('bo@gleyde.test', 'Bo Caller', 'caller');
   await add(TEST_EMAIL, 'Tristan Test', 'caller');
+  await acceptTerms(env);
   const ids = Object.fromEntries((await env.DB.prepare('SELECT id, email FROM users').all()).results.map((u) => [u.email.split('@')[0], u.id]));
   const cookies = {};
   for (const [who, email] of [['sam', 'sam@gleyde.test'], ['alex', 'alex@gleyde.test'], ['test', TEST_EMAIL]]) {
@@ -72,7 +76,7 @@ test('the test account is on the hidden list (as a hash, not the address)', asyn
 test('GET /board: callers see every caller but no owners, no test account, no money of their own', async () => {
   const { env, api, ids } = await setup();
   const t = Date.now() - 60e3;
-  for (const [who, n] of [['alex', 3], ['bo', 5], ['tristan.martin.kerr', 9]]) for (let i = 0; i < n; i++) {
+  for (const [who, n] of [['alex', 3], ['bo', 5], ['owner-test', 9]]) for (let i = 0; i < n; i++) {
     await env.DB.prepare("INSERT INTO calls (lead_id, user_id, outcome, created_at) VALUES (1, ?, 'no_answer', ?)").bind(ids[who], t).run();
   }
   // a paid client from a deal Alex brought in: $1,000 setup marked paid by hand

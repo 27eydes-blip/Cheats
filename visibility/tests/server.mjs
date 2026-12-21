@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../src/worker.js';
-import { makeD1 } from '../test/d1shim.js';
+import { makeD1, acceptTerms } from '../test/d1shim.js';
 import { fakeInternet, GOOD_HOST, BAD_HOST } from '../test/fixtures.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { assignByNiche } from '../src/cc/api.js';
@@ -24,6 +24,8 @@ export async function seed(env) {
   const h = await hashPassword(SEED_PASSWORD);
   const users = [['sam@gleyde.test', 'Sam Eyde III', 'admin', 'sam'], ['tristan@gleyde.test', 'Tristan Kerr', 'admin', 'tristan'], ['alex@gleyde.test', 'Alex Rivera', 'caller', null], ['bo@gleyde.test', 'Bo Chen', 'caller', null]];
   for (const [e, n, r, k] of users) await env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, payout_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(e, n, r, h.hash, h.salt, k, Date.now()).run();
+  // the seeded callers have already agreed to the caller terms (the browser test signs a new caller up through the form)
+  await acceptTerms(env);
   for (const uid of [1, 2]) for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, 0, 1440)').bind(uid, d).run();
   const t = Date.now();
   const leads = [['Acme Plumbing', 'Dana Reyes', '9185550142', `https://${GOOD_HOST}`, 'Tulsa', 'OK', 'Plumber'], ['Bad Plumb', 'Rick Hall', '9185550100', `https://${BAD_HOST}`, 'Tulsa', 'OK', 'Plumber'],

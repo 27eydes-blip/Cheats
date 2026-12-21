@@ -5,8 +5,12 @@ import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { weekFrom, weeklyData, weeklyEmail, sendWeeklyReport } from '../src/cc/weekly.js';
 import { localDate, zonedToUtc } from '../src/cc/calendar.js';
-import { MEETINGS, WEEKLY_REPORT, BRAND } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { MEETINGS, WEEKLY_REPORT, BRAND, LEADERBOARD } from '../src/config.js';
+import { emailHash } from '../src/cc/board.js';
+import { makeD1, acceptTerms } from './d1shim.js';
+
+// a made-up address standing in for the owners' real test account (config.js holds only the real one's hash)
+LEADERBOARD.hiddenFromCallers.push(await emailHash('owner-test@gleyde.test'));
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };
@@ -23,7 +27,7 @@ async function setup() {
   await add('sam@gleyde.test', 'Sam Eyde III', 'admin');
   await add('alex@gleyde.test', 'Alex <Caller>', 'caller');
   await add('bo@gleyde.test', 'Bo Caller', 'caller');
-  await add('tristan.martin.kerr@gmail.com', 'Tristan Test', 'caller');
+  await add('owner-test@gleyde.test', 'Tristan Test', 'caller');
   const ids = Object.fromEntries((await env.DB.prepare('SELECT id, email FROM users').all()).results.map((u) => [u.email.split('@')[0], u.id]));
   const run = (sql, ...a) => env.DB.prepare(sql).bind(...a).run();
   await run("INSERT INTO leads (business, status, created_at, updated_at) VALUES ('Acme Dental', 'Closed Won', ?, ?)", at(1), at(1));
@@ -31,7 +35,7 @@ async function setup() {
   // last week: Alex 4 dials (2 conversations), Bo 2 dials; the test account 9 (left out)
   for (let i = 0; i < 4; i++) await call('alex', 8, i < 2 ? 1 : 0);
   for (let i = 0; i < 2; i++) await call('bo', 10);
-  for (let i = 0; i < 9; i++) await call('tristan.martin.kerr', 9);
+  for (let i = 0; i < 9; i++) await call('owner-test', 9);
   // the week before: Alex 3 dials; this week (not counted): Bo 5
   for (let i = 0; i < 3; i++) await call('alex', 2);
   for (let i = 0; i < 5; i++) await call('bo', 15);

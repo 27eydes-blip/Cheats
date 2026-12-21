@@ -12,6 +12,8 @@
 //   {hook}      one niche-specific sentence on why AI answers matter to them
 //   {question}  one niche-specific discovery question
 //   {fromPrice} the lowest monthly plan price (kept for the API, not used in any line: callers don't say prices)
+//   {callback}  how the voicemail ends: the business line when there is one (BRAND.callbackPhone in config.js),
+//               otherwise a promise to try again. Never the caller's own cell number.
 //
 // What the research says (Gong's studies of millions of cold calls, and guides on calling small
 // offices), and how this script uses it:
@@ -29,7 +31,7 @@
 // Never promise rankings or that an AI will recommend them. Always name the company. Honour
 // do-not-call requests at once.
 
-import { PACKAGES, monthlyNow } from "../config.js";
+import { PACKAGES, BRAND, monthlyNow } from "../config.js";
 
 export const CALL_STEPS = [
   {
@@ -112,7 +114,8 @@ export const CALL_STEPS = [
   {
     h: "Voicemail (under 20 seconds, only after a few tries)",
     t: [
-      "Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. Call me back at [your number], or look us up at gleydemarketing.com. Thanks!",
+      "Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. {callback} Thanks!",
+      "(Don't leave your own cell number. A callback to a personal phone is lost the day you stop calling.)",
     ],
   },
   {
@@ -307,11 +310,17 @@ export const fromPrice = (now = Date.now()) => {
 };
 export const FROM_PRICE = fromPrice();
 
+// How a voicemail ends. With a business line: that number. Without one: no number at all.
+export const callbackLine = (phone = BRAND.callbackPhone) => (String(phone || "").trim()
+  ? `Call us back at ${String(phone).trim()}, or look us up at gleydemarketing.com.`
+  : "I'll try you again later this week, or you can look us up at gleydemarketing.com.");
+
 export const CALL_SCRIPT = {
   steps: CALL_STEPS,
   objections: OBJECTIONS,
   niches: NICHE_TALK,
   fallback: NICHE_DEFAULT,
   fromPrice: FROM_PRICE,
+  callback: callbackLine(),
 };
 export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now) });

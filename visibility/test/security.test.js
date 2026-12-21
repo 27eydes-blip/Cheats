@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { looksLikeLink, webUrl, sha256 } from '../src/http.js';
-import { BRAND, LIMITS } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { BRAND, LIMITS, CALLER_TERMS } from '../src/config.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -21,6 +21,7 @@ async function team() {
   const add = (email, name, role) => env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, role, h.hash, h.salt, Date.now()).run();
   await add(BRAND.presenterEmails[1], 'Tristan Kerr', 'admin');
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
+  await acceptTerms(env);
   const login = async (email, password = PW, ip = '198.51.100.21') => worker.fetch(json('/api/cc/login', { email, password }, ip), env, ctx);
   const cookieFor = async (email) => (await login(email)).headers.get('set-cookie').split(';')[0];
   return { env, login, cookieFor };
@@ -136,7 +137,7 @@ test('plain http on the real address goes to https; oversized bodies are refused
 test('site-wide daily cap on sign-ups (each one sends email from our domain)', async () => {
   const env = { DB: makeD1(), SITE_URL: BASE };
   let last;
-  for (let i = 0; i <= LIMITS.signupsPerDay; i++) last = await worker.fetch(json('/api/cc/signup', { name: 'Person ' + String.fromCharCode(97 + (i % 26)), email: `p${i}@example.org`, password: 'a long enough password' }, `203.0.113.${i}`), env, ctx);
+  for (let i = 0; i <= LIMITS.signupsPerDay; i++) last = await worker.fetch(json('/api/cc/signup', { name: 'Person ' + String.fromCharCode(97 + (i % 26)), email: `p${i}@example.org`, password: 'a long enough password', agree: true, termsVersion: CALLER_TERMS.version }, `203.0.113.${i}`), env, ctx);
   assert.equal(last.status, 429);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM users').first('n'), LIMITS.signupsPerDay);
 });

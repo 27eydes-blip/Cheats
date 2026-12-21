@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 
 const BASE = 'https://visibility.test';
 const ctx = { waitUntil: () => {} };

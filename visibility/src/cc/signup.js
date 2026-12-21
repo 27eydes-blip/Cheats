@@ -7,11 +7,13 @@
 // - Any other address becomes a caller account that stays inactive until an admin activates it on the
 //   Team page, so a stranger who signs up sees nothing.
 // The answer never says whether an account already exists for an address.
+// - A caller must tick "I agree" to the caller terms (CALLER_TERMS in config.js) to create an account; the
+//   version they agreed to is saved with the account. Founders are not callers, so they are not asked.
 
 import { json, readJson, HttpError, str, EMAIL_RE, enforce, enforceSiteWide, looksLikeLink, sha256, randomToken } from '../http.js';
 import { hashPassword, passwordProblem } from './auth.js';
 import { sendEmail, emailConfigured } from '../email.js';
-import { BRAND, LIMITS } from '../config.js';
+import { BRAND, LIMITS, CALLER_TERMS } from '../config.js';
 import { siteUrl } from '../public.js';
 import { alertLater, firstName } from '../discord.js';
 
@@ -34,6 +36,11 @@ export async function signup(req, env, ctx) {
   if (b.confirm !== undefined && b.confirm !== b.password) throw new HttpError(400, 'The two passwords do not match.');
   const prob = passwordProblem(b.password);
   if (prob) throw new HttpError(400, prob);
+  if (!founderKey(email)) {
+    if (b.agree !== true) throw new HttpError(400, 'Tick the box to agree to the caller terms.');
+    // they must have read the version the server has now (the form shows it and sends its version back)
+    if (b.termsVersion !== CALLER_TERMS.version) throw new HttpError(409, 'The caller terms were just updated. Read them again, then tick the box.', { terms: CALLER_TERMS });
+  }
   await enforceSiteWide(env, 'signup', LIMITS.signupsPerDay, 86400, 'We have had a lot of sign-ups today. Please try again tomorrow, or email us.');
   const h = await hashPassword(b.password);
   const t = Date.now();
@@ -60,7 +67,7 @@ export async function signup(req, env, ctx) {
 
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
   if (!exists) {
-    await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at, signup_source) VALUES (?, ?, 'caller', ?, ?, 0, ?, ?)").bind(email, name, h.hash, h.salt, t, source).run();
+    await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at, signup_source, terms_version, terms_at) VALUES (?, ?, 'caller', ?, ?, 0, ?, ?, ?, ?)").bind(email, name, h.hash, h.salt, t, source, CALLER_TERMS.version, t).run();
     const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.${source ? ` They came from the "${source}" link.` : ''}\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
     // and tell the person we got it, so they are not left wondering
     const ack = sendEmail(env, { to: email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `We got your ${BRAND.division} caller request`, text: `Hi ${name.split(' ')[0]},\n\nThanks for signing up to call for ${BRAND.division}. Your account is waiting for an owner to approve it. We will email you as soon as it is ready, and then you can sign in here:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });

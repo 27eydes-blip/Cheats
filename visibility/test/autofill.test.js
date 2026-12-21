@@ -4,7 +4,7 @@ import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { topUp, returnToPool, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 
 const BASE = 'https://visibility.test';
 const TOKEN = 'x'.repeat(40);
@@ -18,8 +18,9 @@ async function setup() {
   await add('sam@gleyde.test', 'Sam Eyde III', 'admin');
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
   await add('bo@gleyde.test', 'Bo Caller', 'caller');
+  await acceptTerms(env);
   const cookies = {};
-  for (const who of ['sam', 'alex']) {
+  for (const who of ['sam', 'alex', 'bo']) {
     const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '192.0.2.' + who.length }, body: JSON.stringify({ email: `${who}@gleyde.test`, password: PW }) }), env, ctx);
     cookies[who] = r.headers.get('set-cookie').split(';')[0];
   }
@@ -100,7 +101,11 @@ test('sync needs the token; top-up fills each niche caller to perCaller, skips D
   assert.equal(done.status, 200); assert.equal(done.body.added, 0);
 });
 
-test('nationwide pool: nearest to home first, then best listing; counts kept without recounting; list pages', async () => {
+test('nationwide pool: nearest to home first, then best listing; counts kept without recounting; list pages', async (t) => {
+  // this test is about the order across the whole country, so every state is handed out while it runs
+  const states = LEAD_AUTOFILL.handOutStates;
+  LEAD_AUTOFILL.handOutStates = null;
+  t.after(() => { LEAD_AUTOFILL.handOutStates = states; });
   const { env, api, sync } = await setup();
   const ring = LEAD_AUTOFILL.ringMiles;
   assert.ok(poolRank(0, 0.95) < poolRank(0, 0.75), 'same ring: better listing first');
@@ -134,6 +139,63 @@ test('nationwide pool: nearest to home first, then best listing; counts kept wit
   await env.DB.prepare('DELETE FROM lead_pool_stats').run();
   await sync({ done: true, recount: true });
   assert.equal(await env.DB.prepare("SELECT waiting FROM lead_pool_stats WHERE niche = 'Dentists'").first('waiting'), 10);
+});
+
+test('only businesses in the hand-out states reach a caller; a niche on hold hands out nothing and cannot be picked', async () => {
+  const { env, api, sync } = await setup();
+  assert.deepEqual(LEAD_AUTOFILL.handOutStates, ['MI', 'OH', 'IN', 'IL', 'WI'], 'Michigan and the states around it');
+  // nearest first would hand out the two Pennsylvania businesses before the Ohio and Wisconsin ones
+  const s = await sync({ businesses: [
+    biz(1, 'Plumbers', { state: 'PA', city: 'Erie', miles: 5 }), biz(2, 'Plumbers', { state: 'OH', city: 'Toledo', miles: 60 }),
+    biz(3, 'Plumbers', { state: 'pa', city: 'Erie', miles: 6 }), biz(4, 'Plumbers', { state: 'WI', city: 'Racine', miles: 250 }),
+    biz(5, 'Plumbers', { miles: 10 }), // biz() makes Michigan businesses by default
+    biz(6, 'Barbers', { miles: 1 }), biz(7, 'Barbers', { miles: 2 }),
+  ] });
+  assert.equal(s.body.saved, 7, 'the pool itself still takes every state');
+  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Plumbers' })).status, 200);
+  const mine = (await env.DB.prepare('SELECT state FROM leads WHERE assigned_to = 2 ORDER BY id').all()).results.map((l) => l.state).sort();
+  assert.deepEqual(mine, ['MI', 'OH', 'WI'], 'no Pennsylvania business was handed out');
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NULL AND upper(state) = 'PA'").first('n'), 2, 'they wait in the pool');
+
+  // Barbers is on hold: callers and owners cannot pick it, and its businesses stay in the pool
+  const hold = LEAD_AUTOFILL.niches.find((n) => n.name === 'Barbers').hold;
+  assert.match(hold, /On hold/);
+  const pick = await api('bo', 'PUT', '/me/niche', { niche: 'Barbers' });
+  assert.equal(pick.status, 409); assert.match(pick.body.error, /on hold/);
+  assert.doesNotMatch(pick.body.error, /config\.js/, 'callers are not told about the code');
+  const own = await api('sam', 'PATCH', '/users/3', { niche: 'Barbers' });
+  assert.equal(own.status, 409); assert.match(own.body.error, /on hold/);
+  // someone already in a niche that is put on hold: nothing more is handed out and nothing is called
+  await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (3, 'Barbers')").run();
+  const { topUp } = await import('../src/cc/autofill.js');
+  assert.equal((await topUp(env, 3)).added, 0);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 3').first('n'), 0);
+  const me = (await api('bo', 'GET', '/me')).body.user;
+  assert.equal(me.niche, null, 'the page sends them to the niche picker');
+  assert.equal(me.heldNiche, 'Barbers');
+  const next = await api('bo', 'GET', '/caller/next');
+  assert.equal(next.body.lead, null); assert.match(next.body.message, /on hold/);
+  const list = (await api('bo', 'GET', '/me/niches')).body;
+  assert.equal(list.held, true);
+  const barbers = list.niches.find((n) => n.name === 'Barbers');
+  assert.equal(barbers.open, false); assert.equal(barbers.hold, true);
+  // recommended niches are listed first, niches on hold last
+  assert.equal(list.niches[0].recommended, true);
+  assert.equal(list.niches.at(-1).hold, true);
+  assert.ok(list.niches.findIndex((n) => n.hold) > list.niches.findLastIndex((n) => !n.hold), 'every niche on hold comes after every open one');
+  // a lead in a niche on hold that someone gave up is not passed to another person still in that niche
+  const { assignByNiche } = await import('../src/cc/api.js');
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, industry, status) VALUES (0, 0, 'manual', 'Held Barber Shop', '517-555-0199', '5175550199', 'Barbers', 'Callback')").run();
+  assert.equal(await assignByNiche(env), 0);
+  assert.equal(await env.DB.prepare("SELECT assigned_to FROM leads WHERE business = 'Held Barber Shop'").first('assigned_to'), null);
+  // they move to an open niche and carry on
+  assert.equal((await api('bo', 'PUT', '/me/niche', { niche: 'Roofers' })).status, 200);
+  assert.equal((await api('bo', 'GET', '/me')).body.user.niche, 'Roofers');
+  // owners see both flags and the states on the Team page
+  const auto = (await api('sam', 'GET', '/niches')).body.autofill;
+  assert.deepEqual(auto.handOutStates, LEAD_AUTOFILL.handOutStates);
+  assert.equal(auto.niches.find((n) => n.name === 'Barbers').hold, hold);
+  assert.equal(auto.niches.find((n) => n.name === 'Dentists').recommended, true);
 });
 
 test('the daily cron tops up callers', async () => {

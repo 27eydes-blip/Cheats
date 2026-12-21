@@ -24,12 +24,15 @@ function captureMail(fail = false) {
   return { sent, restore: () => { globalThis.fetch = orig; } };
 }
 
+// books a call at least two days out, so the day-before reminder applies (a call booked for tomorrow gets
+// only the hour-before one: its confirmation is still fresh)
 async function book(env, who = {}) {
-  const open = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
-  const r = await worker.fetch(postJson('/api/book', { name: 'Dana Reyes', email: 'dana@acme.example', business: 'Acme <b>Plumbing</b>', timezone: 'America/Chicago', startsAt: open.slots[4].start, ...who }), env, ctx);
+  const all = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
+  const open = all.slots.filter((s) => s.start >= Date.now() + 48 * HOUR);
+  const r = await worker.fetch(postJson('/api/book', { name: 'Dana Reyes', email: 'dana@acme.example', business: 'Acme <b>Plumbing</b>', timezone: 'America/Chicago', startsAt: open[4].start, ...who }), env, ctx);
   assert.equal(r.status, 200);
   const m = await env.DB.prepare('SELECT * FROM meetings ORDER BY id DESC LIMIT 1').first();
-  return { m, open: open.slots };
+  return { m, open };
 }
 
 test('dueReminder: 24 hours before, then an hour before, never for a call booked moments ago', () => {

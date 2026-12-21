@@ -6,7 +6,7 @@ import { parseHours, compareListing, readListing, phonesIn, addressKey } from '.
 import { schemaBlocks, defaultFaqs, postalAddress, schemaType } from '../src/cc/content.js';
 import { progressSvg } from '../src/cc/progress-svg.js';
 import { CLIENT_TOOLKIT } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';

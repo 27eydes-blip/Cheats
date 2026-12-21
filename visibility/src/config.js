@@ -28,6 +28,10 @@ export const BRAND = {
   // info@ as the organizer (host) and both founders as co-host (CHAIR) attendees on the calendar invite
   meetingHost: 'info@gleydetechnologies.com',
   meetingTeam: ['info@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
+  // The business line callers leave on voicemails, for example '(517) 555-0100'. Empty until the business
+  // has one (the phone line is on hold, Dec 19 2026). While it is empty the voicemail gives no number at
+  // all: a caller's own cell is never read out, because that callback is lost when the caller stops calling.
+  callbackPhone: '',
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
@@ -206,13 +210,15 @@ export const MEETINGS = {
   // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
   // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern.
   defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 17 * 60, endMin: 21 * 60 },
-  minNoticeHours: 48, // a call must be booked at least 48 hours ahead
+  // A call must be booked at least this many hours ahead. 24 since Dec 21 2026 (was 48): a yes today can be
+  // met tomorrow, while the interest is still warm. The website and /team read this number, so change it here only.
+  minNoticeHours: 24,
   // Tristan, Dec 18 2026: no meetings on these days, every year, for anyone (website, callers and
   // owners). Month-day in `timezone`: Christmas Eve, Christmas, New Year's Eve, New Year's Day.
   closedDays: ['12-24', '12-25', '12-31', '01-01'],
   // Tristan, Dec 2026: owners (Sam and Tristan) booking from the Command Center can pick any
   // 30-minute slot, 24 hours a day, 7 days a week, with no notice period. Callers and the public
-  // website keep the hours and 48-hour notice above.
+  // website keep the hours and the notice (minNoticeHours) above.
   ownerBooking: { slotStepMin: 30, minNoticeMinutes: 0 },
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).
@@ -248,6 +254,37 @@ export const CALLER_GOALS = {
   dailyConversations: 10,
   weeklyMeetings: 5,
   leadLockMinutes: 10, // a lead on a caller's screen is hidden from other callers this long
+};
+
+// Caller terms (Dec 21 2026). The one-screen version of a contractor agreement: every caller ticks
+// "I agree" to these points when they create an account, and a caller who signed up before a version sees
+// them once at their next sign-in and cannot use /team until they agree (the server enforces it).
+// The accepted version and time are saved on the account (users.terms_version, users.terms_at).
+// Change `version` whenever a point changes, so everyone is asked again. Plain words on purpose: no rates
+// and no range (a caller only ever sees their own rate, on their Home page). Not reviewed by a lawyer.
+export const CALLER_TERMS = {
+  version: '2026-12-21',
+  points: [
+    'You are 18 or older.',
+    'You are an independent contractor, not an employee. You choose your own hours, use your own phone and handle your own taxes. There is no hourly pay.',
+    'You are paid by commission only, at the rate shown on your Home page, for each client who signs up from a meeting you booked. Each part is owed when that client\u2019s matching payment comes in. If a client cancels, you are not paid for payments they never make.',
+    'On every call you say your name and that you are calling for Gleyde Marketing, and you follow the call script. You never say a price, never promise rankings or results, and never say anything false or misleading.',
+    'You call only the business numbers on your list, by hand, inside the calling hours the app shows. If anyone asks not to be called again, you tap Do not call right away and that number is never called again.',
+    'What you see in the Command Center (businesses, notes and contact details) is for your calls here only.',
+    'Your first calls should happen in your first 7 days. If they do not, your leads may go back to the pool and your account may be paused. Tell us if you need more time.',
+    'You give us a completed IRS Form W-9 when we ask for it, so we can report what we pay you.',
+  ],
+};
+
+// The first-week rule (Dec 21 2026): a caller should log a first call within firstCallDays of being
+// approved. Nothing happens on its own: the owners' Home page lists who is past it, with a button to send
+// a reminder and a link to pause the account (both ask first). Callers approved before `from` are counted
+// from that day, so nobody was already late the day the rule started.
+export const CALLER_RULES = {
+  firstCallDays: 7,
+  from: Date.UTC(2026, 11, 22, 5), // Dec 22, 2026 00:00 Eastern
+  // owners see a warning when this share of logged calls (out of at least minCalls) reached a wrong number
+  wrongNumbers: { warnPct: 10, minCalls: 100 },
 };
 
 // The caller leaderboard (Tristan, 2026-12-15): callers and owners see it; owners are never on it.
@@ -322,6 +359,10 @@ export const LEAD_AUTOFILL = {
   // West Coast only after about 1M nearer ones. `states: null` means every state (and DC); a list such
   // as ['MI', 'OH'] limits the pull to those states.
   area: { name: 'United States, nearest to Detroit first', states: null, home: { name: 'Detroit', lat: 42.3314, lon: -83.0458 } },
+  // Which states' businesses are handed to callers (Dec 21 2026): Michigan and the states around it, until a
+  // telemarketing lawyer has looked at the other states' rules (some need a registration before calling in).
+  // The pool still holds the whole country; this only limits what reaches a caller's list. null = every state.
+  handOutStates: ['MI', 'OH', 'IN', 'IL', 'WI'],
   // inside each ring of this many miles from home, the best listings (Overture confidence) go first
   ringMiles: 10,
   // Tristan (2026-12-18): the account is on Workers Paid now. D1 Paid has no daily cap; it includes 50,000,000
@@ -346,28 +387,35 @@ export const LEAD_AUTOFILL = {
   // the only job allowed to send businesses (GitHub Actions OIDC sign-in, checked in src/cc/autofill.js)
   github: { repository: '27eydes-blip/Cheats', workflow: '.github/workflows/visibility-leads.yml', audience: 'gleydemarketing-leads-sync' },
   credit: 'Business listings: Overture Maps Foundation (overturemaps.org), from Meta, Microsoft, Foursquare and other sources.',
+  // Niche steering (Dec 21 2026).
+  // recommended: true  one new customer is worth $1,000 or more to these businesses, so a monthly plan is
+  //   an easier yes. They are listed first and marked for callers picking a niche.
+  // hold: '...'        nobody can pick the niche and no new businesses in it are handed out. Set on the
+  //   niches where the listed business phone is most often someone's personal cell (a cell on the national
+  //   Do Not Call registry is presumed personal), until numbers are checked against the registry.
+  //   Remove the line to open the niche again.
   niches: [
-    { name: 'Dentists', categories: ['general_dentistry', 'dentist', 'dental_clinic', 'cosmetic_dentist', 'orthodontist', 'pediatric_dentist'] },
-    { name: 'Chiropractors', categories: ['chiropractic', 'chiropractor'] },
-    { name: 'Med spas', categories: ['medical_spa', 'med_spa', 'laser_hair_removal'] },
-    { name: 'Plumbers', categories: ['plumbing', 'plumber', 'water_heater_installation_repair'] },
-    { name: 'HVAC', categories: ['hvac_service', 'hvac_services', 'air_duct_cleaning_service'] },
-    { name: 'Roofers', categories: ['roofing', 'roofer'] },
-    { name: 'Electricians', categories: ['electrician'] },
-    { name: 'Landscaping', categories: ['landscaping', 'lawn_service', 'tree_services', 'gardener'] },
-    { name: 'Contractors', categories: ['contractor', 'general_contractor', 'home_improvement', 'remodeling', 'foundation_repair'] },
-    { name: 'Painters', categories: ['painting'] },
+    { name: 'Dentists', recommended: true, categories: ['general_dentistry', 'dentist', 'dental_clinic', 'cosmetic_dentist', 'orthodontist', 'pediatric_dentist'] },
+    { name: 'Chiropractors', recommended: true, categories: ['chiropractic', 'chiropractor'] },
+    { name: 'Med spas', recommended: true, categories: ['medical_spa', 'med_spa', 'laser_hair_removal'] },
+    { name: 'Plumbers', recommended: true, categories: ['plumbing', 'plumber', 'water_heater_installation_repair'] },
+    { name: 'HVAC', recommended: true, categories: ['hvac_service', 'hvac_services', 'air_duct_cleaning_service'] },
+    { name: 'Roofers', recommended: true, categories: ['roofing', 'roofer'] },
+    { name: 'Electricians', recommended: true, categories: ['electrician'] },
+    { name: 'Landscaping', hold: 'On hold: the listed phone is often a personal cell', categories: ['landscaping', 'lawn_service', 'tree_services', 'gardener'] },
+    { name: 'Contractors', recommended: true, categories: ['contractor', 'general_contractor', 'home_improvement', 'remodeling', 'foundation_repair'] },
+    { name: 'Painters', hold: 'On hold: the listed phone is often a personal cell', categories: ['painting'] },
     { name: 'Pest control', categories: ['pest_control_service', 'pest_control'] },
-    { name: 'Cleaning', categories: ['home_cleaning', 'cleaning_service', 'carpet_cleaning', 'office_cleaning'] },
+    { name: 'Cleaning', hold: 'On hold: the listed phone is often a personal cell', categories: ['home_cleaning', 'cleaning_service', 'carpet_cleaning', 'office_cleaning'] },
     { name: 'Auto repair', categories: ['automotive_repair', 'auto_body_shop', 'brake_service_and_repair', 'transmission_repair', 'tire_dealer_and_repair'] },
     { name: 'Towing', categories: ['towing_service'] },
     { name: 'Personal injury lawyers', categories: ['personal_injury_law'] },
     { name: 'Veterinarians', categories: ['veterinarian'] },
     { name: 'Gyms', categories: ['gym', 'fitness_trainer'] },
     { name: 'Hair salons', categories: ['hair_salon', 'beauty_salon'] },
-    { name: 'Barbers', categories: ['barber'] },
-    { name: 'Insurance agents', categories: ['insurance_agency'] },
-    { name: 'Real estate agents', categories: ['real_estate_agent'] },
+    { name: 'Barbers', hold: 'On hold: the listed phone is often a personal cell', categories: ['barber'] },
+    { name: 'Insurance agents', hold: 'On hold: the listed phone is often a personal cell', categories: ['insurance_agency'] },
+    { name: 'Real estate agents', hold: 'On hold: the listed phone is often a personal cell', categories: ['real_estate_agent'] },
   ],
 };
 
@@ -413,6 +461,11 @@ export const REMINDERS = {
   hourBeforeMinBookedHours: 3, // skipped when the call was booked less than 3 hours ahead
   // a prospect can move their own call this many times; after that the page asks them to reply by email
   maxReschedules: 3,
+  // The morning of a meeting, whoever booked it (a caller or an owner) gets one email asking them to text
+  // or call the business to confirm (Dec 21 2026, after the first no-show). Sent once, at or after this
+  // hour Eastern, only for meetings that day that were booked before that morning. The text or call itself
+  // is made by the person, by hand.
+  bookerMorningHour: 9,
   // the cron that sends them (must match a schedule in wrangler.jsonc "triggers")
   cron: '*/10 * * * *',
 };
