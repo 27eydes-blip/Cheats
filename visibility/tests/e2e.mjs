@@ -221,9 +221,10 @@ try {
   const caller = await (await browser.newContext({ viewport: { width: 1366, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
   watch(caller, 'caller');
   log('caller signs in and sees no admin areas');
-  await caller.goto(url + '/team/');
-  log('create account: a new caller asks for an account');
-  await caller.click('#to-signup');
+  log('create account: a recruiting link (?src=sef) opens Create account and tags the sign-up');
+  await caller.goto(url + '/team/?src=sef');
+  await caller.waitForSelector('#signup-form:not([hidden])');
+  assert.equal(new URL(caller.url()).search, '', 'the tag is taken out of the address bar');
   await caller.fill('#s-name', 'Casey New'); await caller.fill('#s-email', 'casey@example.org'); await caller.fill('#s-pw', 'a long enough password');
   await caller.fill('#s-pw2', 'a long enough passw0rd');
   await caller.click('#signup-form button[type=submit]');
@@ -237,6 +238,7 @@ try {
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
+  assert.equal(await env.DB.prepare("SELECT signup_source FROM users WHERE email = 'casey@example.org'").first('signup_source'), 'sef');
   log('forgot password: the link opens its own form, and a waiting account is told so at sign-in');
   await caller.click('#to-login');
   assert.equal(await caller.isChecked('#l-keep'), false, 'the choice made at sign-up carries over to sign-in');

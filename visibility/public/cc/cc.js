@@ -73,7 +73,7 @@ function errorBox(e) { return el('p', { class: 'form-status error', role: 'alert
 function status(target, msg, ok = true) { target.textContent = msg; target.className = 'form-status ' + (ok ? 'ok' : 'error'); }
 
 // ---------- boot / auth ----------
-function showLogin() { $('#app').hidden = true; $('#login-screen').hidden = false; if (RESET_TOKEN) authMode('reset'); else $('#l-email').focus(); }
+function showLogin() { $('#app').hidden = true; $('#login-screen').hidden = false; if (RESET_TOKEN) authMode('reset'); else if (SRC_IN_LINK) authMode('signup'); else $('#l-email').focus(); }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#login-status');
@@ -155,13 +155,24 @@ $('#reset-form').addEventListener('submit', async (e) => {
     authMode('login'); status($('#login-status'), r.message);
   } catch (err) { status(st, err.message, false); }
 });
+// a recruiting link (/team/?src=sef) opens Create account and sends the tag with the sign-up
+let SIGNUP_SOURCE = null, SRC_IN_LINK = false;
+{
+  const q = new URLSearchParams(location.search);
+  const src = (q.get('src') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+  if (src) {
+    SIGNUP_SOURCE = src; SRC_IN_LINK = true;
+    try { sessionStorage.setItem('cc-signup-source', src); } catch { /* private mode */ }
+    q.delete('src'); history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
+  } else { try { SIGNUP_SOURCE = sessionStorage.getItem('cc-signup-source'); } catch { /* private mode */ } }
+}
 $('#signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#signup-status'), btn = $('#signup-form button[type=submit]');
   btn.disabled = true;
   try {
     if ($('#s-pw').value !== $('#s-pw2').value) { status(st, 'The two passwords do not match.', false); $('#s-pw2').focus(); btn.disabled = false; return; }
-    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value });
+    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value, source: SIGNUP_SOURCE });
     $('#s-pw').value = ''; $('#s-pw2').value = '';
     saveKeep($('#s-keep').checked); $('#l-keep').checked = $('#s-keep').checked; $('#l-email').value = $('#s-email').value;
     status(st, r.message);
@@ -1710,7 +1721,7 @@ function accountDialog(u, done) {
     catch (e) { status(st, e.message, false); check(); }
   });
   openDialog(approve ? 'Approve this account?' : 'Deactivate this account?', el('div', {},
-    el('dl', { class: 'kv' }, el('dt', { text: 'Name' }), el('dd', { text: u.name }), el('dt', { text: 'Email' }), el('dd', { text: u.email }), el('dt', { text: 'Signed up' }), el('dd', { text: fmtTime(u.created_at) })),
+    el('dl', { class: 'kv' }, el('dt', { text: 'Name' }), el('dd', { text: u.name }), el('dt', { text: 'Email' }), el('dd', { text: u.email }), el('dt', { text: 'Signed up' }), el('dd', { text: fmtTime(u.created_at) }), el('dt', { text: 'Came from' }), el('dd', { text: u.signup_source || 'No link tag' })),
     el('p', { text: approve ? 'They will be able to sign in. First they pick an open niche (they only see which niches are open, never who has the others), then their own leads fill in and they can log calls.' : 'They will be signed out right away and cannot sign in. Their uncalled and callback leads go back to the pool. You can approve them again later.' }),
     el('p', { class: 'small muted', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name exactly as shown above.' }),
     el('label', { class: 'check' }, ack, el('span', { text: approve ? 'I know this person and want them on the team.' : 'I understand what deactivating does.' })),
@@ -1751,6 +1762,13 @@ function commissionDialog(u, done) {
   sp.focus();
 }
 
+// Recruiting: how many caller sign-ups came from each /team/?src= link tag, to compare recruiting plays
+function sourceSummary(users) {
+  const counts = {};
+  for (const u of users) if (u.role === 'caller') { const k = u.signup_source || 'no link tag'; counts[k] = (counts[k] || 0) + 1; }
+  const parts = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`);
+  return parts.length ? el('p', { class: 'small muted', 'data-sources': '', text: `Caller sign-ups by link tag: ${parts.join(' · ')}` }) : null;
+}
 async function viewTeam(view, msg) {
   const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
   const auto = niches.autofill;
@@ -1762,8 +1780,9 @@ async function viewTeam(view, msg) {
   const pending = users.filter((u) => !u.active && u.role === 'caller');
   put(view, el('h1', { text: 'Team' }), st,
     pending.length ? el('div', { class: 'panel' }, el('h2', { text: `Waiting for approval (${pending.length})` }),
-      el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}` })),
+      el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}${u.signup_source ? ` · from "${u.signup_source}"` : ''}` })),
         el('button', { class: 'btn small', type: 'button', text: 'Review…', 'data-approve': String(u.id), onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
+    sourceSummary(users),
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Commission', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, users.map((u) => {
         const owner = u.role === 'admin';

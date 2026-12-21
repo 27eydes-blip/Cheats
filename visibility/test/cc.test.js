@@ -420,6 +420,13 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   assert.equal((await login('cy@example.org', 'a long enough password')).status, 403, 'still waiting');
   assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true, confirmName: cy.name })).status, 200);
   assert.equal((await login('cy@example.org', 'a long enough password')).status, 200);
+  assert.equal(cy.signup_source, null, 'no link tag');
+
+  // a recruiting link tag (/team/?src=sef) is cleaned and saved, and owners see it on the Team list
+  const tagged = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.10' }, body: JSON.stringify({ name: 'Sef Student', email: 'sef@example.org', password: 'a long enough password', source: 'SEF<script>' }) }), env, ctx);
+  assert.equal(tagged.status, 200);
+  const sef = (await api('sam', 'GET', '/users')).body.users.find((x) => x.email === 'sef@example.org');
+  assert.equal(sef.signup_source, 'sefscript');
 
   // founder address: needs email; with email it sends a one-time link that makes an admin
   const founder = 'tristankerr@gleydetechnologies.com';

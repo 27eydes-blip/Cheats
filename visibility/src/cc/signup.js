@@ -20,12 +20,14 @@ const founderKey = (email) => {
   const i = BRAND.presenterEmails.map((e) => e.toLowerCase()).indexOf(email);
   return i < 0 ? null : ['sam', 'tristan'][i] || null;
 };
+// ?src= on a recruiting link (for example /team/?src=sef): letters, digits and dashes only, so it is safe to show
+export const cleanSource = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || null;
 const REQUESTED = 'Thanks. Your account request is in. Sam or Tristan will activate it, and then you can sign in with this email and password.';
 
 export async function signup(req, env, ctx) {
   await enforce(env, req, 'signup', [[LIMITS.signupPerIpPerHour, 3600]]);
   const b = await readJson(req);
-  const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100);
+  const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100), source = cleanSource(b.source);
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email.');
   if (name.length < 2) throw new HttpError(400, 'Enter your name.');
   if (looksLikeLink(name)) throw new HttpError(400, 'Enter just your name, with no links or email addresses.');
@@ -58,11 +60,11 @@ export async function signup(req, env, ctx) {
 
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
   if (!exists) {
-    await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES (?, ?, 'caller', ?, ?, 0, ?)").bind(email, name, h.hash, h.salt, t).run();
-    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
+    await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at, signup_source) VALUES (?, ?, 'caller', ?, ?, 0, ?, ?)").bind(email, name, h.hash, h.salt, t, source).run();
+    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.${source ? ` They came from the "${source}" link.` : ''}\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
     // and tell the person we got it, so they are not left wondering
     const ack = sendEmail(env, { to: email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `We got your ${BRAND.division} caller request`, text: `Hi ${name.split(' ')[0]},\n\nThanks for signing up to call for ${BRAND.division}. Your account is waiting for an owner to approve it. We will email you as soon as it is ready, and then you can sign in here:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });
-    alertLater(env, ctx, `🙋 New caller signed up: ${firstName(name)}, waiting for approval on the Team page\n${siteUrl(env, req)}/team/#/team`);
+    alertLater(env, ctx, `🙋 New caller signed up: ${firstName(name)}${source ? ` (from "${source}")` : ''}, waiting for approval on the Team page\n${siteUrl(env, req)}/team/#/team`);
     const both = Promise.all([notify, ack]);
     if (ctx?.waitUntil) ctx.waitUntil(both); else await both;
   }
