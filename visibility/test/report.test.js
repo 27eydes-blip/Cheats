@@ -82,6 +82,17 @@ test('report page and PDF use the site\'s light look (white and light blue, no n
   assert.match(tail, /\.result-cta \{ background: var\(--ice\)/);
 });
 
+test('report header on a phone: one row, and the download link keeps its full name when the label shortens', async () => {
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../public/report.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(max-width: 30rem\) \{[^\n]*\.r-top \.actions \{ flex-wrap: nowrap;[^\n]*white-space: nowrap;/, 'the two buttons never stack under each other');
+  assert.match(css, /@media \(max-width: 22\.49rem\) \{ \.r-top \.btn-long \{ display: none; \} \}/, 'under 360px the label shortens to "PDF"');
+  for (const f of ['../src/report.js', '../src/cc/clients.js']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.match(src, /download aria-label="Download PDF"><span><span class="btn-long">Download <\/span>PDF<\/span><\/a>/, f);
+  }
+});
+
 test('report routes: page, PDF, unknown token, and malformed paths', async () => {
   const env = mkEnv();
   const r = await route(post('/api/audit', { name: 'Bad Plumb', city: 'Tulsa', industry: 'Plumbing', url: BAD_HOST }), env, ctx, fakeInternet());

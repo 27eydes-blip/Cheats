@@ -446,12 +446,42 @@ function report(box, d, reload) {
       e.target.disabled = true;
       try { const r = await api('POST', `/clients/${c.id}/report`, { month: pick.value, send: true }); closeDialog(); status(st, `Sent to ${r.sentTo}.`); setTimeout(() => reload(), 1200); } catch (err) { closeDialog(); status(st, err.message, false); }
     } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: closeDialog }))));
-  put(box, el('p', { class: 'small muted', text: 'A branded page and PDF with their AI answer score, website score (now and before), listings and review requests. Send last month\u2019s report early in each month. Nothing here is guessed: anything we did not check says "not checked".' }),
+  // The client's own numbers for the picked month (CLIENT_NUMBERS in config.js): typed in by hand from their
+  // Google Business Profile or from the client, and shown first in the report. Empty boxes are left out.
+  const nums = d.numbers || { fields: [], values: {} };
+  const numSt = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const numRows = el('div', { class: 'num-rows' });
+  const inputs = {};
+  const drawNums = () => {
+    const have = nums.values[pick.value] || {}, before = nums.values[prevMonth(pick.value)] || {};
+    put(numRows, nums.fields.map((f) => {
+      inputs[f.id] = el('input', { type: 'text', inputmode: 'numeric', class: 'inline num-in', id: `num-${f.id}`, value: have[f.id] != null ? String(have[f.id]) : '', 'aria-describedby': `num-${f.id}-hint` });
+      return el('div', { class: 'num-row' }, el('label', { for: `num-${f.id}`, text: f.label }), inputs[f.id],
+        el('span', { class: 'small muted', id: `num-${f.id}-hint`, text: `${f.where}.${before[f.id] != null ? ` ${monthName(prevMonth(pick.value))}: ${before[f.id].toLocaleString('en-US')}.` : ''}` }));
+    }));
+  };
+  const saveNums = async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api('PUT', `/clients/${c.id}/numbers`, { month: pick.value, values: Object.fromEntries(nums.fields.map((f) => [f.id, inputs[f.id].value.trim()])) });
+      nums.values[r.month] = r.values;
+      drawNums();
+      status(numSt, `Saved for ${monthName(r.month)}. They show at the top of that month's report.`);
+    } catch (e) { status(numSt, e.message, false); }
+  };
+  pick.addEventListener('change', () => { drawNums(); numSt.textContent = ''; });
+  drawNums();
+  const numbersPanel = nums.fields.length ? el('form', { class: 'panel', id: 'client-numbers', onsubmit: saveNums },
+    el('h2', { text: 'Their own numbers' }),
+    el('p', { class: 'small muted', text: 'What the business itself counted in the month picked below. Copy them from the client\u2019s Google Business Profile, or ask the client. They open the report, because calls and customers are what an owner cares about. Leave a box empty when you do not have the number: nothing is ever estimated.' }),
+    numRows, el('div', { class: 'row mt-1' }, el('button', { class: 'btn', type: 'submit', text: 'Save numbers' })), numSt) : null;
+  put(box, el('p', { class: 'small muted', text: 'A branded page and PDF with their own numbers, their AI answer score, website score (now and before), listings and review requests. Send last month\u2019s report early in each month. Nothing here is guessed: anything we did not check says "not checked".' }),
     el('div', { class: 'row' }, el('label', { class: 'small', text: 'Month ' }, pick),
       el('button', { class: 'btn ghost', type: 'button', text: 'Open report', onclick: () => open(false) }),
       el('button', { class: 'btn ghost', type: 'button', text: 'Download PDF', onclick: () => open(true) }),
       el('button', { class: 'btn', type: 'button', text: 'Email to client', disabled: !c.contactEmail || !d.emailConfigured, onclick: email })),
     !c.contactEmail ? el('p', { class: 'form-status error', text: 'Add the client\u2019s email in Settings to send reports.' }) : null, st,
+    numbersPanel,
     d.reports.length ? el('div', { class: 'tbl-wrap mt-1' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Month', 'Sent', 'Link'].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.reports.map((r) => el('tr', {}, el('td', { text: monthName(r.month) }), el('td', { text: r.sent_at ? `${day(r.sent_at)} to ${r.sent_to}` : 'not sent' }),
         el('td', {}, el('a', { href: `/cr/${r.token}`, target: '_blank', rel: 'noopener', text: 'Open' }))))))) : null);

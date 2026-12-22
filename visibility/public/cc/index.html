@@ -12,7 +12,7 @@
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/cc/base.css">
 <link rel="stylesheet" href="/cc/cc.css">
-<link rel="stylesheet" href="/cc/theme.css?v=2026122102">
+<link rel="stylesheet" href="/cc/theme.css?v=2026122103">
 <link rel="stylesheet" href="/cc/progress-chart.css?v=2026122101">
 </head>
 <body class="cc">
@@ -26,6 +26,7 @@
     <form id="login-form" novalidate>
       <div class="field"><label for="l-email">Email</label><input id="l-email" name="email" type="email" autocomplete="username" required></div>
       <div class="field mt-1"><label for="l-pw">Password</label><div class="pw-wrap"><input id="l-pw" name="password" type="password" autocomplete="current-password" required><button class="pw-eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-shut" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
+      <div class="field mt-1" id="l-code-wrap" hidden><label for="l-code" id="l-code-label">6-digit code from your authenticator app</label><input id="l-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"><p class="small m-0"><button class="linkish small" type="button" id="l-code-swap">Use a recovery code instead</button></p></div>
       <label class="check keep-signed-in mt-1"><input id="l-keep" name="remember" type="checkbox" checked> Keep me signed in</label>
       <p class="small muted m-0 keep-hint">Untick on a shared or public computer.</p>
       <div class="actions mt-2"><button class="btn" type="submit">Sign in</button></div>
@@ -55,6 +56,8 @@
       <div class="field mt-1"><label for="s-email">Email</label><input id="s-email" name="email" type="email" autocomplete="email" required></div>
       <div class="field mt-1"><label for="s-pw">Password (at least 12 characters)</label><div class="pw-wrap"><input id="s-pw" name="password" type="password" autocomplete="new-password" minlength="12" required><button class="pw-eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-shut" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
       <div class="field mt-1"><label for="s-pw2">Confirm password</label><div class="pw-wrap"><input id="s-pw2" name="confirm" type="password" autocomplete="new-password" minlength="12" required><button class="pw-eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-shut" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
+      <div class="terms-box mt-1" id="s-terms" tabindex="0" role="group" aria-label="Caller terms"><p class="small muted m-0">Loading the caller terms…</p></div>
+      <label class="check mt-1"><input id="s-agree" name="agree" type="checkbox" required> <span>I am 18 or older and I agree to the caller terms above.</span></label>
       <p class="small muted mt-1">Callers: Sam or Tristan activates your account before you can sign in. Founders get a confirmation email.</p>
       <label class="check keep-signed-in mt-1"><input id="s-keep" name="remember" type="checkbox" checked> Keep me signed in</label>
       <div class="actions mt-2"><button class="btn" type="submit">Create account</button></div>
@@ -78,6 +81,6 @@
 
 <dialog id="dlg" aria-labelledby="dlg-title"><div class="dlg-in"><div class="dlg-head"><h2 id="dlg-title"></h2><button class="btn small ghost" type="button" id="dlg-close">Close</button></div><div id="dlg-body"></div></div></dialog>
 <dialog id="ask" aria-labelledby="ask-title"><div class="dlg-in"><h2 id="ask-title"></h2><div id="ask-body"></div></div></dialog>
-<script src="/cc/cc.js?v=2026121904" type="module"></script>
+<script src="/cc/cc.js?v=2026122103" type="module"></script>
 </body>
 </html>

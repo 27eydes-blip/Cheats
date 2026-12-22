@@ -11,10 +11,11 @@ The Call tab in the Command Center shows this script beside each lead, filled in
 - **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with our team. Never say a price (it depends on what they want done, covered on the call) and never name the owners. Ask with two specific times, confirm the email, name and phone number before hanging up.
 - **Confirm it out loud before you book.** Get their real first name, read back the day, time, name and email, and book only after a clear yes. A meeting booked without a name or a spoken yes is the one most likely to be a no-show.
 - **Let them talk.** Successful cold calls are about twice as long as failed ones.
+- **Never leave your own cell number on a voicemail.** A callback to a personal phone is lost the day that caller stops calling. The voicemail gives the business line when there is one, and the website when there is not.
 
 Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
 
-Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end;
+Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {callback} is how a voicemail ends. Right now it reads: "I'll try you again later this week, or you can look us up at gleydemarketing.com."
 
 ## Before you dial (20 seconds)
 
@@ -87,7 +88,9 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 
 ## Voicemail (under 20 seconds, only after a few tries)
 
-> Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. Call me back at [your number], or look us up at gleydemarketing.com. Thanks!
+> Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. {callback} Thanks!
+
+> (Don't leave your own cell number. A callback to a personal phone is lost the day you stop calling.)
 
 ## Never say
 

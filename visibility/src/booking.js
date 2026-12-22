@@ -22,7 +22,7 @@ const fmtWhen = (t, tz) => new Intl.DateTimeFormat('en-US', { timeZone: tz, week
 export async function handleSlots(req, env) {
   await enforce(env, req, 'slots', [[LIMITS.slotsPerIpPer10Min, 600]]);
   const open = await slots(env);
-  return json({ ok: true, lengthMin: MEETINGS.lengthMin, slots: open.map((s) => ({ start: s.start, end: s.end })) });
+  return json({ ok: true, lengthMin: MEETINGS.lengthMin, minNoticeHours: MEETINGS.minNoticeHours, slots: open.map((s) => ({ start: s.start, end: s.end })) });
 }
 
 export async function handleBook(req, env, ctx) {

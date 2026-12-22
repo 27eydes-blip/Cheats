@@ -256,7 +256,7 @@ if (bform) {
       for (const s of body.slots) { const k = key(new Date(s.start)); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
       if (!days.size) { toRequest('No open times are showing right now. Tell us what works for you and we will confirm a time by email.'); return; }
       chosen = null;
-      note.textContent = `Calls are ${body.lengthMin} minutes, on Google Meet. Book at least 48 hours ahead. Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
+      note.textContent = `Calls are ${body.lengthMin} minutes, on Google Meet. ${body.minNoticeHours ? `Book at least ${body.minNoticeHours} hours ahead. ` : ''}Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
       $('#book-btn-label').textContent = 'Book this time';
       drawCalendar();
     } catch { toRequest('We could not load the open times. Tell us what works for you and we will confirm a time by email.'); }

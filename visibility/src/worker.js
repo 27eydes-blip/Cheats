@@ -2,7 +2,7 @@
 //   POST /api/audit     free AI Visibility Check (public, rate limited, SSRF-guarded)
 //   POST /api/contact   contact form -> D1 + email to the team
 //   GET  /api/slots     open meeting times; POST /api/book books one (D1 + confirmation emails)
-//   GET  /api/health    liveness
+//   GET  /api/health    liveness (?deep=1 also checks the database)
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
 //   GET  /sample-report sample report for a made-up business (and /sample-report.pdf)
 //   POST /api/leads-sync  monthly automatic-leads upload from GitHub (OIDC sign-in)
@@ -14,6 +14,7 @@
 
 import { handleStripeWebhook } from './stripe.js';
 import { withSecurity, err, HttpError, isWriteLimit, WRITE_LIMIT_MESSAGE, sameOrigin, cacheControl } from './http.js';
+import { problemAlert } from './discord.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
@@ -25,6 +26,7 @@ import { handleSlots, handleBook } from './booking.js';
 import { handleManage, sendDueReminders } from './reminders.js';
 import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
 import { handleClientPortal } from './cc/client-portal.js';
+import { countView, cleanTraffic } from './traffic.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
 // (marketing.gleyde.com, visibility.gleyde.com) are retired and answer 404 if they ever reach us.
@@ -62,7 +64,14 @@ export async function route(req, env, ctx, deps) {
     // Stripe signs its calls (checked in handleStripeWebhook), so it also sits before the same-origin check
     if (p === '/api/stripe/webhook' && req.method === 'POST') return handleStripeWebhook(req, env, ctx);
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');
-    if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
+    if (p === '/api/health') {
+      // ?deep=1 also asks the database a question that reads nothing, so the outside uptime check
+      // (.github/workflows/visibility-uptime.yml) can tell "the site answers" from "the site can save and load"
+      if (new URL(req.url).searchParams.get('deep') !== '1') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
+      let db = false;
+      try { db = (await env.DB.prepare('SELECT 1 AS one').first('one')) === 1; } catch { db = false; }
+      return Response.json({ ok: db, db }, { status: db ? 200 : 503, headers: { 'cache-control': 'no-store' } });
+    }
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
     if (p === '/api/contact' && req.method === 'POST') return handleContact(req, env, ctx);
     if (p === '/api/slots' && req.method === 'GET') return handleSlots(req, env);
@@ -214,6 +223,13 @@ export function selfAwareFetch(env, ctx, base = fetch) {
   return self;
 }
 
+// Something broke while answering: post one alert to the owners' Discord channel (src/discord.js limits how
+// often), after the answer has gone out.
+function tellOwners(env, ctx, kind, info) {
+  const posted = problemAlert(env, kind, info);
+  if (ctx?.waitUntil) ctx.waitUntil(posted);
+}
+
 const worker = {
   // deps: test seam only (the Workers runtime passes three arguments)
   async fetch(req, env, ctx, deps) {
@@ -230,30 +246,36 @@ const worker = {
       } else if (isWriteLimit(e)) {
         console.error(JSON.stringify({ at: p, error: 'D1 daily write limit' }));
         res = err(503, WRITE_LIMIT_MESSAGE);
+        tellOwners(env, ctx, 'writes', { where: p });
       } else {
         console.error(JSON.stringify({ at: p, error: String(e && e.stack || e).slice(0, 600) }));
         res = err(500, 'Something went wrong on our side. Please try again.');
+        tellOwners(env, ctx, 'error', { where: p, what: String((e && e.message) || e).slice(0, 140) });
       }
     }
     if (p.startsWith('/api/cc/')) res = withBuild(res, env);
+    // the owners' visitor numbers (src/traffic.js): counted after the answer, never in its way
+    if (req.method === 'GET' && env.DB) { const counted = countView(req, env, res.status); if (ctx?.waitUntil) ctx.waitUntil(counted); }
     const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/m/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p === '/tax' || p === '/tax/' || p.startsWith('/portal');
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
   },
-  // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool.
-  // Nothing else runs on a timer: reports (weekly numbers, client website checks, client reports) are
-  // made by an owner in /team when needed (Tristan, Dec 19 2026).
+  // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool, and
+  // delete the day-old visitor hashes. No report runs on a timer: reports (weekly numbers, client website
+  // checks, client reports) are made by an owner in /team when needed (Tristan, Dec 19 2026).
   // The 10-minute cron sends booked prospects their meeting reminders (src/reminders.js): reminders for a
   // call they booked, not reports. Only the daily cron tops up callers.
   async scheduled(event, env, ctx) {
     if (event?.cron === REMINDERS.cron) {
       ctx.waitUntil(sendDueReminders(env).then((r) => { if (r.sent || r.failed?.length) console.log(JSON.stringify({ at: 'cron/reminders', ...r })); })
-        .catch((e) => console.error(JSON.stringify({ at: 'cron/reminders', error: String(e && e.stack || e).slice(0, 600) }))));
+        .catch((e) => { console.error(JSON.stringify({ at: 'cron/reminders', error: String(e && e.stack || e).slice(0, 600) })); return problemAlert(env, 'cron', { where: 'meeting reminders', what: String((e && e.message) || e).slice(0, 140) }); }));
       return;
     }
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
-      .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
+      .catch((e) => { console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) })); return problemAlert(env, 'cron', { where: 'daily lead top-up', what: String((e && e.message) || e).slice(0, 140) }); }));
+    // housekeeping for the visitor counts: yesterday's one-day visitor hashes are deleted (src/traffic.js)
+    ctx.waitUntil(cleanTraffic(env).catch((e) => console.error(JSON.stringify({ at: 'cron/traffic', error: String(e && e.stack || e).slice(0, 300) }))));
   },
 };
 export default worker;

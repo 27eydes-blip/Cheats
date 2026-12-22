@@ -11,7 +11,7 @@ import { saveAudit, siteUrl } from '../public.js';
 import { recentAuditFor } from './checks.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { Pdf, wrap } from '../pdf.js';
-import { EXTRA_TABLES, EXTRA_CLIENT_TABLES, extrasDetail, handleClientExtras, speedRows, taskRows } from './client-extras.js';
+import { EXTRA_TABLES, EXTRA_CLIENT_TABLES, extrasDetail, handleClientExtras, speedRows, taskRows, numbersForReport } from './client-extras.js';
 import { syncClientNeeds } from './client-needs.js';
 import { sendLoginLink } from './client-portal.js';
 import { progressSvg, midMonth } from './progress-svg.js';
@@ -446,10 +446,20 @@ Don't want these emails? ${unsub}`;
   return { to: cu.email, subject: `${c.business}: how did we do?`, text, html, replyTo: c.contact_email || undefined };
 }
 
+// "+12", "-3" or "no change" between two months of one of the client's own numbers ('' when one is missing)
+export const numberChange = (n) => (n.now == null || n.prev == null ? '' : n.now === n.prev ? 'no change' : `${n.now > n.prev ? '+' : '-'}${Math.abs(n.now - n.prev).toLocaleString('en-US')}`);
+const num = (v) => (v == null ? 'not entered' : v.toLocaleString('en-US'));
+// the client's own numbers at the top of the report email (nothing when none were entered for the month)
+function numberLines(m) {
+  const have = (m.numbers || []).filter((n) => n.now != null);
+  if (!have.length) return [];
+  return ['Your own numbers this month:', ...have.map((n) => `- ${n.label}: ${num(n.now)}${n.prev != null ? ` (${num(n.prev)} the month before)` : ''}`), ''];
+}
 function reportEmail(m, link, c) {
   const lines = [
     `Hi${c.contact_name ? ` ${c.contact_name.split(' ')[0]}` : ''},`, '',
     `Here is your ${monthLabel(m.month)} report from ${BRAND.division}.`, '',
+    ...numberLines(m),
     `AI answers: ${m.ai.now.answered ? `named in ${m.ai.now.named} of ${m.ai.now.answered} answers (${m.ai.now.pct}%)` : 'not checked this month'}${m.ai.prev.answered ? `, ${m.ai.prev.pct}% the month before` : ''}.`,
     `Website score: ${m.site.now ? `${m.site.now.score ?? 'not scored'}/100` : 'not checked yet'}${m.site.before ? ` (before we started: ${m.site.before.score ?? 'not scored'}/100)` : ''}.`,
     `Review requests sent this month: ${m.reviews.askedInMonth}.`, '',
@@ -483,6 +493,8 @@ export async function buildClientReport(env, c, month) {
   const questions = sh.questions.map((q, qi) => ({ q, apps: sh.apps.map((app) => { const a = ans.find((x) => x.month === month && x.app === app && x.qi === qi); return { app, named: a ? Boolean(a.named) : null }; }) }));
   return {
     month, business: c.business, city: c.city, state: c.state, niche: c.niche, website: c.website,
+    // the client's own numbers (calls, clicks, enquiries), typed in by an owner; empty when none were entered
+    numbers: await numbersForReport(env, c.id, month, prev),
     ai: { now, prev: before, apps: sh.apps.map((id) => ({ id, name: T.apps[id]?.name || id, now: now.byApp[id] || null, prev: before.byApp[id] || null })), questions,
       rivals: sh.competitors.map((name) => ({ name, now: now.rivals[name] || 0 })) },
     site: { before: baseline && (!latest || baseline.token !== latest.token) ? baseline : null, now: latest, google: googleFromAudit(latestRow) },
@@ -515,6 +527,15 @@ function progressSection(m) {
   </section>`;
 }
 
+// "Your numbers": what the business itself counted, first in the report. Left out when nothing was entered.
+function numbersSection(m) {
+  if (!m.numbers?.length) return '';
+  const rows = m.numbers.map((n) => `<tr><td>${e(n.label)}</td><td>${e(num(n.now))}</td><td>${e(num(n.prev))}</td><td>${e(numberChange(n))}</td></tr>`).join('');
+  return `<section aria-labelledby="num-h"><h2 id="num-h">Your numbers</h2>
+    <p class="section-intro">What your own business counted. These come from your Google Business Profile and from you. We enter them by hand each month and never estimate them.</p>
+    <div class="tbl"><table><thead><tr><th scope="col">What</th><th scope="col">${e(monthLabel(m.month))}</th><th scope="col">${e(monthLabel(prevMonth(m.month)))}</th><th scope="col">Change</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </section>`;
+}
 export function clientReportHtml(m, token) {
   const pct = (x) => (x && x.answered ? `${x.pct}%` : 'not checked');
   const appRows = m.ai.apps.map((a) => `<tr><td>${e(a.name)}</td><td>${a.now ? `${a.now.named} of ${a.now.answered}` : 'not checked'}</td><td>${a.prev ? `${a.prev.named} of ${a.prev.answered}` : 'not checked'}</td></tr>`).join('');
@@ -537,13 +558,14 @@ export function clientReportHtml(m, token) {
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
 <header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt=""></a>
-<div class="actions"><a class="btn" href="/cr/${e(token)}.pdf" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
+<div class="actions"><a class="btn" href="/cr/${e(token)}.pdf" download aria-label="Download PDF"><span><span class="btn-long">Download </span>PDF</span></a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   <section class="r-cover">
     <p class="eyebrow">Monthly report · ${e(monthLabel(m.month))}</p>
     <h1>${e(m.business)}</h1>
     <p class="lead">${e([m.niche, [m.city, m.state].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</p>
   </section>
+  ${numbersSection(m)}
   <section aria-labelledby="ai-h"><h2 id="ai-h">AI answers</h2>
     <p class="section-intro">We asked AI apps the questions your customers ask and checked whether the answer named you. This month: <strong>${m.ai.now.answered ? `named in ${m.ai.now.named} of ${m.ai.now.answered} answers (${pct(m.ai.now)})` : 'not checked'}</strong>${m.ai.prev.answered ? `. Last month: ${pct(m.ai.prev)}.` : '.'}</p>
     <div class="tbl"><table><thead><tr><th scope="col">AI app</th><th scope="col">This month</th><th scope="col">Last month</th></tr></thead><tbody>${appRows}</tbody></table></div>
@@ -593,6 +615,13 @@ export function clientReportPdf(m, link) {
     d.line(d.M, d.y, d.W - d.M, d.y, '#dfe9f6');
   };
   const W = d.W - 2 * d.M;
+  if (m.numbers?.length) {
+    d.heading('Your numbers');
+    d.para('What your own business counted. These come from your Google Business Profile and from you. We enter them by hand each month and never estimate them.');
+    const nw = [W * 0.46, W * 0.18, W * 0.18, W * 0.18];
+    row(['What', monthLabel(m.month), monthLabel(prevMonth(m.month)), 'Change'], nw, { font: 'F2' });
+    for (const n of m.numbers) row([n.label, num(n.now), num(n.prev), numberChange(n)], nw);
+  }
   d.heading('AI answers');
   d.para(m.ai.now.answered ? `This month your business was named in ${m.ai.now.named} of ${m.ai.now.answered} AI answers (${m.ai.now.pct}%).${m.ai.prev.answered ? ` Last month: ${m.ai.prev.pct}%.` : ''}` : 'AI answers were not checked this month.');
   row(['AI app', 'This month', 'Last month'], [W * 0.4, W * 0.3, W * 0.3], { font: 'F2' });

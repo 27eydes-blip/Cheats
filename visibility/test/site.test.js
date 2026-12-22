@@ -124,7 +124,10 @@ test('founders are kept off the public page for now: no photos, no personal emai
   assert.doesNotMatch(html, /mailto:(sameyde|tristankerr)@/);
   assert.doesNotMatch(html, /Sam and Tristan|Sam Eyde III and Tristan Kerr/);
   assert.match(html, /<h1 id="hero-title">When AI picks the best, <span class="shine">does it say your name\?<\/span><\/h1>/);
-  assert.match(html, /Our team of trained professionals will go through your report with you/);
+  assert.match(html, /Our team will go through your report with you/);
+  // Dec 21 2026 (gaps review): no claim the playbooks do not back. A person checks everything; AI tools help draft.
+  assert.doesNotMatch(html, /trained professionals|People, not AI|by hand/i);
+  assert.match(html, /A person checks and approves every page and every change\. Nothing is published automatically\./);
   assert.match(html, /href="mailto:info@gleydetechnologies\.com"/);
 });
 
@@ -166,19 +169,52 @@ test('getting around: the footer links to every section, and phones get two equa
 test('the plans on the home page match the packages in config.js', async () => {
   const { PACKAGES } = await import('../src/config.js');
   const usd = (n) => '$' + n.toLocaleString('en-US');
-  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price"[^>]*><b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
+  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price" data-promo-was>(?:<span class="plan-reg" data-promo>[^<]*<\/span> )?<b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
   assert.deepEqual(cards, PACKAGES.map((p) => [p.id, p.name, usd(p.monthly), usd(p.setup)]));
   assert.match(text, /No minimum term/);
-  // New Year rate: the full price struck through, then the rate; the end date matches config.js
+  // New Year rate: the rate first, then the regular price with a plain label; the end date matches config.js
   const { NEW_YEAR_RATE } = await import('../src/config.js');
-  const rates = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?class="plan-price" data-promo-was><b>[^<]+<\/b>[\s\S]*?class="plan-price ny" data-promo><b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2]]);
+  const rates = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?class="plan-price ny" data-promo><b>([^<]+)<\/b>[\s\S]*?class="plan-price" data-promo-was>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(rates, PACKAGES.map((p) => [p.id, usd(NEW_YEAR_RATE.monthly[p.id])]));
+  // no fake former prices (Tristan): the regular price is never struck through. It is labelled as the price
+  // from the day after the offer ends, and the label goes away with the offer (data-promo)
+  const fromDay = new Date(NEW_YEAR_RATE.endsAt).toLocaleDateString('en-US', { timeZone: 'America/Detroit', month: 'long', day: 'numeric' });
+  assert.equal((html.match(new RegExp(`<span class="plan-reg" data-promo>Regular price from ${fromDay}:</span>`, 'g')) || []).length, PACKAGES.length);
+  const site = readFileSync(new URL('site.css', web), 'utf8');
+  assert.doesNotMatch(site, /line-through/, 'no struck-through price anywhere');
   assert.equal(Date.parse(/data-promo-ends="([^"]+)"/.exec(html)[1]), NEW_YEAR_RATE.endsAt);
   // the saving shown on each card is the real difference
   const saves = [...html.matchAll(/class="plan-save" data-promo>You save <b>\$([\d,]+)<\/b> a month \((\d+)% off\)/g)].map((m) => [Number(m[2]), m[1]]);
   assert.deepEqual(saves, PACKAGES.map((p) => [Math.round(100 * (1 - NEW_YEAR_RATE.monthly[p.id] / p.monthly)), (p.monthly - NEW_YEAR_RATE.monthly[p.id]).toLocaleString('en-US')]));
   assert.match(text, /sign by January 31, 2027/i);
   assert.doesNotMatch(text, /founding/i, 'never called a founding rate');
+});
+
+// Plan scope lives in one place: PACKAGES in src/config.js. The plan cards list exactly those lines, and
+// Schedule A of the client agreement has one line for each of them (in its own formal wording).
+test('plan scope in one place: the plan cards and Schedule A follow config.js', async () => {
+  const { PACKAGES, AGREEMENT } = await import('../src/config.js');
+  const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\u2019/g, "'").trim();
+  // the cards sit under "Then, every month", so two lines word the month differently from config.js
+  const low = (t) => (t.charAt(0).toLowerCase() + t.slice(1)).replace(/ every month$/, '').replace(/^a monthly call /, 'a call ');
+  const agreement = readFileSync(new URL('agreement/index.html', pub), 'utf8');
+  const schedule = agreement.slice(agreement.indexOf('Schedule A: Services by plan'));
+  for (const p of PACKAGES) {
+    const card = html.slice(html.indexOf(`data-plan="${p.id}"`), html.indexOf('</li>\n        <li class="plan', html.indexOf(`data-plan="${p.id}"`)) > 0 ? html.indexOf('</li>\n        <li class="plan', html.indexOf(`data-plan="${p.id}"`)) : html.indexOf('</ul>\n      <p class="plans-note"'));
+    const shown = [...card.matchAll(/<li><b class="step-n" aria-hidden="true">\d+<\/b><span>([\s\S]*?)<\/span><\/li>/g)].map((m) => low(plain(m[1])));
+    const own = p.includes.filter((x) => !/^Everything in /.test(x)).map((x) => low(x.replace(/^(At setup|Every month): /, '').replace(/\u2019/g, "'")));
+    assert.deepEqual(shown, own, `${p.name}: the plan card lists what config.js lists`);
+    // Schedule A: the same number of setup and monthly lines for this plan
+    const at = schedule.indexOf(`<h3>${p.name}:`);
+    assert.ok(at > 0, `${p.name} is in Schedule A`);
+    const next = schedule.indexOf('<h3>', at + 4);
+    const part = schedule.slice(at, next > 0 ? next : undefined);
+    assert.equal((part.match(/<li>/g) || []).length, own.length, `${p.name}: Schedule A has one line per plan card line`);
+  }
+  // facts that changed: Google retired profile Q&A, so no plan promises it; every plan has the AI answer check
+  assert.doesNotMatch(agreement, /questions and answers/);
+  assert.match(schedule, /what ChatGPT and Google AI features say in answer to three questions your customers ask/);
+  assert.match(agreement, new RegExp(`Version ${Number(/-v(\d+)$/.exec(AGREEMENT.version)[1])}, `), 'the page shows the version in config.js');
 });
 
 test('the logo (answer bubble) shows on every page, with favicons, app icons and a share image', () => {
@@ -204,6 +240,45 @@ test('the free check section links to our own report', () => {
   const check = html.slice(html.indexOf('id="check"'), html.indexOf('id="plans"'));
   assert.match(check, /<a class="sample-cta" href="\/sample-report"/);
   assert.match(check, /our own website/);
+});
+
+// Dec 21 2026 gaps review: the "What you see" example used to carry our own name with sample numbers, a few
+// lines above a link to our real report with a different score. It now shows a made-up business. The
+// pictures come from scripts/example-shots.mjs, and the website scores in them are what the real check
+// gives the made-up site in scripts/example-site.mjs.
+const webpSize = (buf) => {
+  const kind = buf.toString('latin1', 12, 16);
+  if (kind === 'VP8 ') return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff];
+  if (kind === 'VP8L') { const b = buf.readUInt32LE(21); return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1]; }
+  if (kind === 'VP8X') return [buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1];
+  throw new Error(`not a WebP picture: ${kind}`);
+};
+test('the home page example is a made-up business, and its numbers are what the real check gives it', async () => {
+  const ex = html.slice(html.indexOf('id="example"'), html.indexOf('id="check"'));
+  const said = ex.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(said, /This example uses a made-up business with sample numbers/);
+  assert.match(said, /Example: a made-up business with sample numbers, September to December\. These are not real results\./);
+  assert.doesNotMatch(ex, /our own name|naming us|Gleyde Marketing/, 'the example never carries our own name');
+  // every picture is there, at the size the page says (so nothing jumps while it loads), and described as an example
+  const imgs = [...ex.matchAll(/<img src="\/examples\/([\w-]+\.webp)" width="(\d+)" height="(\d+)"[^>]*alt="([^"]+)"/g)];
+  assert.deepEqual(imgs.map((m) => m[1]).sort(), ['example-after.webp', 'example-before.webp', 'example-progress.webp', 'example-report.webp']);
+  for (const [, file, w, h, alt] of imgs) {
+    assert.deepEqual(webpSize(readFileSync(new URL(`examples/${file}`, pub))), [Number(w), Number(h)], `${file} is ${w} by ${h}`);
+    assert.match(alt, /example/i, `${file} is described as an example`);
+  }
+  // the scores on the page are the ones the real check gives the made-up site at its first and last stage
+  const { auditStage, STAGES, NAME } = await import('../scripts/example-site.mjs');
+  assert.match(NAME, /^Example /, 'the made-up business is named as an example');
+  const first = await auditStage(STAGES[0]), last = await auditStage(STAGES.at(-1)); // the first stage answers slowly on purpose (about 1.3 s)
+  const count = (label) => { const m = ex.match(new RegExp(`<span class="sc-k">${label}</span><span class="sc-v"><b data-count-from="(\\d+)" data-count-to="(\\d+)">(\\d+)</b>`)); assert.ok(m, `${label} tile`); return m.slice(1).map(Number); };
+  const hint = 'Run node scripts/example-shots.mjs and update the numbers in public/index.html (#example).';
+  assert.deepEqual(count('Website score'), [first.score, last.score, last.score], hint);
+  assert.deepEqual(count('Speed on phones'), [STAGES[0].psi, STAGES.at(-1).psi, STAGES.at(-1).psi], hint);
+  assert.match(ex, new RegExp(`Before<small>September · ${first.score}</small>`), hint);
+  assert.match(ex, new RegExp(`After<small>December · ${last.score}</small>`), hint);
+  assert.match(ex, new RegExp(`${last.score} out of 100, rated ${grade(last.score).label}`), hint);
+  assert.match(ex, new RegExp(`${first.score} out of 100, rated ${grade(first.score).label}`), hint);
+  assert.equal(last.findings.filter((f) => f.status === 'warn' || f.status === 'fail').length, 2, 'the picture says 2 problems are left');
 });
 
 // Tristan (Dec 19 2026): "confirm or submit buttons on everything that does something". On /team, a
@@ -328,4 +403,33 @@ test('the New Year rate deadline shows on every public page and in the booking s
     assert.ok(lines.length > 0);
     for (const l of lines) assert.match(l, /data-promo/, `${p}: ${l.slice(0, 80)}`);
   }
+});
+
+test('the privacy notice says what the site really does (Dec 21 2026 gaps review)', async () => {
+  const { TRAFFIC, REMINDERS } = await import('../src/config.js');
+  const page = readFileSync(new URL('privacy/index.html', pub), 'utf8');
+  const text = page.slice(page.indexOf('<main'), page.indexOf('</main>')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(text, /Last updated December 21, 2026/);
+  // every way the site takes in information has its own part
+  for (const h of ['The free AI Visibility Check', 'Booking a meeting', 'The contact form', 'Calls and emails to businesses', 'Clients', 'People who work with us',
+    'Counting visits', 'Cookies and your browser', 'What we do not do', 'Services we use', 'How long we keep it', 'Seeing or deleting your information, and calls'])
+    assert.ok(page.includes(`<h2>${h}</h2>`), `has "${h}"`);
+  // the check keeps the one-way code with each check (src/public.js saves audits.ip_hash), not "for a short time"
+  assert.match(text, /one-way code made from your IP address[^.]*with each check\. We do not store the IP address itself\./);
+  assert.doesNotMatch(text, /for a short time/);
+  // visitor counting: described only as it is built (src/traffic.js), and only while it is switched on
+  assert.equal(TRAFFIC.on, true, 'if counting is switched off for good, take "Counting visits" out of the notice');
+  assert.match(text, /with no cookies and no outside analytics service/);
+  assert.match(text, /one-way code from the date, the IP address and the browser type\. The code changes every day, cannot be turned back into an IP address, and is deleted the next day/);
+  assert.match(text, new RegExp(`the daily page counts after about ${Math.round(TRAFFIC.keepDays / 30.44)} months`));
+  // bookings, reminders, clients and the services named are the ones the code uses
+  assert.ok(REMINDERS.dayBeforeHours === 24 && REMINDERS.hourBeforeMinutes === 60);
+  assert.match(text, /reminders before the call \(normally the day before and an hour before\)/);
+  for (const s of ['Cloudflare', 'Resend', 'Google Calendar', 'Google Meet', 'Stripe', 'Discord', 'Overture Maps', 'do-not-call list'])
+    assert.ok(text.includes(s), `names ${s}`);
+  assert.match(text, /We put no cookies of our own in a visitor’s browser\. Cloudflare, which protects the site, may set a security cookie of its own/);
+  assert.match(text, /We do not sell or rent your information/);
+  // nothing the business does not do: no phone number, no promise of a reply time, no street address
+  assert.doesNotMatch(text, /within \d+ (days|hours)|\(\d{3}\) \d{3}|Coolidge/);
+  assert.match(page, /<meta name="description" content="What Gleyde Marketing collects through the free check, meeting bookings, calls and client work, why, and how to ask us to delete it\.">/);
 });

@@ -6,7 +6,7 @@ import { parseHours, compareListing, readListing, phonesIn, addressKey } from '.
 import { schemaBlocks, defaultFaqs, postalAddress, schemaType } from '../src/cc/content.js';
 import { progressSvg } from '../src/cc/progress-svg.js';
 import { CLIENT_TOOLKIT } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -188,12 +188,14 @@ test('Gemini: off without a key, saves a scored answer, stops at the daily cap',
   assert.equal(calls.length, 1, 'nothing is sent to Google over the cap');
 });
 
-test('no automatic re-check: the daily cron only tops up callers, and the client page has no re-check data', async () => {
+test('no automatic re-check: the daily cron only tops up callers (and deletes day-old visitor hashes), and the client page has no re-check data', async () => {
   const env = { DB: makeD1(), SITE_URL: BASE };
   const jobs = [];
   await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => jobs.push(p) });
-  assert.equal(jobs.length, 1);
+  // two jobs: the caller top-up, and the visitor-count housekeeping (src/traffic.js). No report, no re-check, no email.
+  assert.equal(jobs.length, 2);
   await Promise.all(jobs);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM client_rechecks').first('n'), 0, 'the cron re-checked nothing');
   const { api, id } = await setup();
   const d = (await api('sam', 'GET', `/clients/${id}`)).body;
   assert.equal(d.rechecks, undefined);

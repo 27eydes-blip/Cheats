@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { looksLikeLink, webUrl, sha256 } from '../src/http.js';
-import { BRAND, LIMITS } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { BRAND, LIMITS, CALLER_TERMS } from '../src/config.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -21,6 +21,7 @@ async function team() {
   const add = (email, name, role) => env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, role, h.hash, h.salt, Date.now()).run();
   await add(BRAND.presenterEmails[1], 'Tristan Kerr', 'admin');
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
+  await acceptTerms(env);
   const login = async (email, password = PW, ip = '198.51.100.21') => worker.fetch(json('/api/cc/login', { email, password }, ip), env, ctx);
   const cookieFor = async (email) => (await login(email)).headers.get('set-cookie').split(';')[0];
   return { env, login, cookieFor };
@@ -63,6 +64,15 @@ test('sign in: wrong passwords for one account pause it, from any number of conn
   // an address with no account pauses the same way, so the answer does not reveal accounts
   for (let i = 0; i < LIMITS.loginFailsPerAccountPer15Min; i++) await login('nobody@example.org', 'x', '203.0.113.' + i);
   assert.equal((await login('nobody@example.org', 'x', '203.0.113.252')).status, 429);
+});
+
+test('sign in: tries from one connection are limited, whatever account they name', async () => {
+  const { login } = await team();
+  for (let i = 0; i < LIMITS.loginPerIpPer15Min; i++) assert.equal((await login(`nobody${i}@example.org`, 'x', '203.0.113.40')).status, 401);
+  const stopped = await login('alex@gleyde.test', PW, '203.0.113.40');
+  assert.equal(stopped.status, 429, 'even the right password for a real account waits');
+  assert.match((await stopped.json()).error, /Too many requests/);
+  assert.equal((await login('alex@gleyde.test', PW, '203.0.113.41')).status, 200, 'another connection is not affected');
 });
 
 test('change password: guesses at the current password are limited', async () => {
@@ -136,7 +146,7 @@ test('plain http on the real address goes to https; oversized bodies are refused
 test('site-wide daily cap on sign-ups (each one sends email from our domain)', async () => {
   const env = { DB: makeD1(), SITE_URL: BASE };
   let last;
-  for (let i = 0; i <= LIMITS.signupsPerDay; i++) last = await worker.fetch(json('/api/cc/signup', { name: 'Person ' + String.fromCharCode(97 + (i % 26)), email: `p${i}@example.org`, password: 'a long enough password' }, `203.0.113.${i}`), env, ctx);
+  for (let i = 0; i <= LIMITS.signupsPerDay; i++) last = await worker.fetch(json('/api/cc/signup', { name: 'Person ' + String.fromCharCode(97 + (i % 26)), email: `p${i}@example.org`, password: 'a long enough password', agree: true, termsVersion: CALLER_TERMS.version }, `203.0.113.${i}`), env, ctx);
   assert.equal(last.status, 429);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM users').first('n'), LIMITS.signupsPerDay);
 });

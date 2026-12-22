@@ -4,7 +4,7 @@ import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { mentions, monthOf, prevMonth, defaultQuestions } from '../src/cc/clients.js';
 import { CLIENT_TOOLKIT } from '../src/config.js';
-import { makeD1 } from './d1shim.js';
+import { makeD1, acceptTerms } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -195,4 +195,68 @@ test('monthly report: page, PDF, honest "not checked", emailed to the client', a
   assert.ok(await env.DB.prepare('SELECT sent_at FROM client_reports WHERE client_id = ?').bind(id).first('sent_at'));
   // callers never see it from the API
   assert.equal((await api('alex', 'POST', `/clients/${id}/report`, { month })).status, 403);
+});
+
+test('the client\'s own numbers: typed in by an owner, first in the report, never estimated (Dec 21 2026)', async () => {
+  const { CLIENT_NUMBERS, CLIENT_NUMBER_MAX } = await import('../src/config.js');
+  const { numberChange } = await import('../src/cc/clients.js');
+  const mail = fakeMail();
+  const { api, page, env } = await setup({ RESEND_API_KEY: 're_test', EMAIL_FROM: 'Gleyde <noreply@gleyde.test>' });
+  const id = (await api('sam', 'POST', '/clients', NEW_CLIENT)).body.id;
+  const month = monthOf(), prev = prevMonth(month);
+
+  // the client page lists the boxes; nothing is entered yet, so the report has no "Your numbers" part
+  let d = (await api('sam', 'GET', `/clients/${id}`)).body;
+  assert.deepEqual(d.numbers.fields.map((f) => f.id), CLIENT_NUMBERS.map((n) => n.id));
+  assert.ok(d.numbers.fields.every((f) => f.label && f.where));
+  assert.deepEqual(d.numbers.values, {});
+  const first = await api('sam', 'POST', `/clients/${id}/report`, { month });
+  assert.doesNotMatch(await (await page('GET', first.body.url)).text(), /Your numbers/);
+
+  // save this month and last month
+  assert.equal((await api('sam', 'PUT', `/clients/${id}/numbers`, { month: prev, values: { calls: 31, enquiries: '9' } })).status, 200);
+  const saved = await api('sam', 'PUT', `/clients/${id}/numbers`, { month, values: { calls: '42', site_clicks: '1,250', enquiries: 9, from_ai: 2, directions: '', unknown_thing: 5 } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.values, { calls: 42, site_clicks: 1250, enquiries: 9, from_ai: 2 });
+  d = (await api('sam', 'GET', `/clients/${id}`)).body;
+  assert.deepEqual(d.numbers.values[prev], { calls: 31, enquiries: 9 });
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM client_numbers WHERE key = 'unknown_thing'").first('n'), 0, 'only the numbers listed in config are kept');
+
+  // bad input is refused with the box named, and nothing changes
+  const bad = await api('sam', 'PUT', `/clients/${id}/numbers`, { month, values: { calls: 'lots', site_clicks: -4, enquiries: 1.5, from_ai: CLIENT_NUMBER_MAX + 1 } });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(Object.keys(bad.body.errors).sort(), ['calls', 'enquiries', 'from_ai', 'site_clicks']);
+  assert.equal((await api('sam', 'GET', `/clients/${id}`)).body.numbers.values[month].calls, 42);
+  assert.equal((await api('sam', 'PUT', `/clients/${id}/numbers`, { month: '2099-01', values: { calls: 1 } })).status, 400, 'not a month that has not started');
+  assert.equal((await api('sam', 'PUT', `/clients/${id}/numbers`, { month: 'soon', values: {} })).status, 400);
+  // owners only
+  assert.equal((await api('alex', 'PUT', `/clients/${id}/numbers`, { month, values: { calls: 1 } })).status, 403);
+
+  // the report: "Your numbers" comes first, with last month and the change
+  const html = await (await page('GET', first.body.url)).text();
+  assert.ok(html.indexOf('<h2 id="num-h">Your numbers</h2>') > 0 && html.indexOf('id="num-h"') < html.indexOf('id="ai-h"'), 'before the AI answers');
+  assert.match(html, /<td>Phone calls from the Google listing<\/td><td>42<\/td><td>31<\/td><td>\+11<\/td>/);
+  assert.match(html, /<td>New enquiries the business counted<\/td><td>9<\/td><td>9<\/td><td>no change<\/td>/);
+  assert.match(html, /<td>Website clicks from the Google listing<\/td><td>1,250<\/td><td>not entered<\/td><td><\/td>/);
+  assert.doesNotMatch(html, /Direction requests/, 'a number nobody entered is left out');
+  assert.match(html, /We enter them by hand each month and never estimate them/);
+  const pdf = await page('GET', first.body.pdf);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  // the email carries this month's numbers
+  await api('sam', 'POST', `/clients/${id}/report`, { month, send: true }, mail);
+  assert.match(mail.sent[0].text, /Your own numbers this month:\n- Phone calls from the Google listing: 42 \(31 the month before\)\n- Website clicks from the Google listing: 1,250\n/);
+
+  // an empty box removes a number; when a month has none, last month's still show as "not entered" now
+  await api('sam', 'PUT', `/clients/${id}/numbers`, { month, values: { calls: '', site_clicks: '', enquiries: '', from_ai: '' } });
+  assert.equal((await api('sam', 'GET', `/clients/${id}`)).body.numbers.values[month], undefined);
+  const html2 = await (await page('GET', first.body.url)).text();
+  assert.match(html2, /<td>Phone calls from the Google listing<\/td><td>not entered<\/td><td>31<\/td><td><\/td>/);
+
+  assert.equal(numberChange({ now: 5, prev: 12 }), '-7');
+  assert.equal(numberChange({ now: 1200, prev: 100 }), '+1,100');
+  assert.equal(numberChange({ now: null, prev: 3 }), '');
+
+  // deleting the client deletes its numbers
+  await api('sam', 'DELETE', `/clients/${id}`, { confirm: NEW_CLIENT.business });
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM client_numbers').first('n'), 0);
 });

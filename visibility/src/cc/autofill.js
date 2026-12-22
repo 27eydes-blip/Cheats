@@ -19,6 +19,10 @@ const LIST_PAGE = 10000;
 const NEVER = 999999999; // rank of a business with no distance yet: handed out last
 const nicheKey = (v) => String(v || '').trim().toLowerCase();
 export const autofillNiche = (name) => LEAD_AUTOFILL.niches.find((n) => nicheKey(n.name) === nicheKey(name)) || null;
+// a niche on hold (LEAD_AUTOFILL.niches: hold): nobody can pick it and none of its businesses are handed out
+export const nicheHold = (name) => autofillNiche(name)?.hold || null;
+// the states whose businesses reach a caller's list (LEAD_AUTOFILL.handOutStates); null = every state
+const handOutStates = () => (Array.isArray(LEAD_AUTOFILL.handOutStates) && LEAD_AUTOFILL.handOutStates.length ? LEAD_AUTOFILL.handOutStates.map((x) => String(x).toUpperCase()) : null);
 
 // once per database per Worker instance: the table, the nationwide columns (migration 0013) and indexes
 const ready = new WeakSet();
@@ -292,18 +296,21 @@ export async function topUp(env, userId = null) {
   const perCaller = {};
   for (const c of callers) {
     const niche = autofillNiche(c.niche);
-    if (!niche) continue;
+    if (!niche || niche.hold) continue; // a niche on hold hands out nothing
     const have = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status = 'New' AND ${completeLead()}`).bind(c.id).first('n')) || 0;
     const need = LEAD_AUTOFILL.perCaller - have;
     if (need <= 0) continue;
     // nearest to home first (rank: ring of miles, then best listing), walking the lead_pool_open index so a
     // million-row pool costs only the rows looked at; skip do-not-call numbers and numbers already in the
     // leads (any status, any caller); only complete businesses: website and city too
+    // and only businesses in the hand-out states (Michigan and its neighbours, until the other states' calling rules are checked)
+    const states = handOutStates();
     const picks = (await env.DB.prepare(`SELECT p.* FROM lead_pool p WHERE p.used_at IS NULL AND p.niche = ?
       AND trim(coalesce(p.website, '')) <> '' AND trim(coalesce(p.city, '')) <> '' AND length(trim(coalesce(p.state, ''))) = 2
+      ${states ? `AND upper(trim(p.state)) IN (${marks(states)})` : ''}
       AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone_norm = p.phone_norm)
       AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.phone_norm = p.phone_norm)
-      ORDER BY p.rank LIMIT ?`).bind(niche.name, need * 3).all()).results;
+      ORDER BY p.rank LIMIT ?`).bind(niche.name, ...(states || []), need * 3).all()).results;
     // one business, one caller: the pool is phone-deduped, but a business can be listed twice with two
     // numbers, so the same name or website in the same city and niche counts as the same business too
     const seen = new Set();
@@ -368,7 +375,8 @@ export async function poolSummary(env) {
   const last = await env.DB.prepare('SELECT min(updated_at) t FROM lead_pool_stats').first('t'); // the last full recount = the last sync
   return {
     area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, callersPerNiche: LEAD_AUTOFILL.callersPerNiche, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
-    niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0 })),
+    handOutStates: handOutStates(),
+    niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0, recommended: Boolean(n.recommended), hold: n.hold || null })),
   };
 }
 

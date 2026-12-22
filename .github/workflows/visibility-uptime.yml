@@ -1,0 +1,52 @@
+# Gleyde Marketing uptime check: every 15 minutes GitHub loads gleydemarketing.com from outside Cloudflare
+# (the home page, the team app and the health address that also asks the database). If something is down
+# the run fails, and the owners are told once on Discord when it goes down and once when it is back.
+#
+# Optional secret (Settings > Secrets and variables > Actions): DISCORD_OWNERS_WEBHOOK, the same #owners
+# webhook address the Worker uses. Without it the only alarm is GitHub's own email about the failed run.
+#
+# This repository is public, so these runs are free. If it is ever made private, each run counts as one
+# of the 2,000 free minutes a month (every 15 minutes is about 2,900): change the schedule to hourly, or
+# use a free outside monitor instead.
+name: Visibility uptime
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *" # every 15 minutes, off the hour (GitHub is busiest at :00)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # to see how the last run ended, so Discord hears about a change, not every run
+
+concurrency:
+  group: visibility-uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Is gleydemarketing.com up?
+    # scheduled runs only on the main repository, never on a fork
+    if: github.repository == '27eydes-blip/Cheats'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: visibility/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: How did the last check end?
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh api "repos/${{ github.repository }}/actions/workflows/visibility-uptime.yml/runs?status=completed&per_page=1" --jq '.workflow_runs[0].conclusion // ""' || true)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "Last check: ${previous:-none yet}"
+      - name: Check the site
+        env:
+          UPTIME_PREVIOUS: ${{ steps.last.outputs.previous }}
+          DISCORD_OWNERS_WEBHOOK: ${{ secrets.DISCORD_OWNERS_WEBHOOK }}
+        run: node visibility/scripts/uptime-check.mjs

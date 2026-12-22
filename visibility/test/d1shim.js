@@ -37,3 +37,10 @@ export function makeD1() {
     exec: async (sql) => { db.exec(sql); return { count: 1 }; },
   };
 }
+
+// Test callers are put in the database directly, so they never ticked "I agree" on Create account.
+// This marks every caller as having agreed to the current caller terms (the terms gate has its own test).
+export async function acceptTerms(env) {
+  const { CALLER_TERMS } = await import('../src/config.js');
+  await env.DB.prepare("UPDATE users SET terms_version = ?, terms_at = ? WHERE role = 'caller' AND terms_version IS NULL").bind(CALLER_TERMS.version, Date.now()).run();
+}

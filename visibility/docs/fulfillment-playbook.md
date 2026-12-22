@@ -1,17 +1,21 @@
 # Fulfillment playbook
 
-What the team actually does after a client signs. Every task maps to a check in the free audit (check ids in brackets), so the next audit shows progress. Work in this order: **things that block crawling and trust first, content second, off-site work third.**
+What the team actually does after a client signs. Every task maps to a check in the website check (check ids in brackets), so the next check shows progress. Work in this order: **things that block crawling and trust first, content second, off-site work third.**
 
-**Honesty rules for fulfillment:** we report what we did and what we measured. We never report a ranking or AI mention we did not see ourselves, and we never claim credit for changes we can't connect to our work. AI answers vary between people and over time; screenshot them with the date, question and tool.
+The work is tracked on the client's page in the Command Center (`/team` > Clients): the website check, the AI questions and answers, the listings, speed, tasks, review requests, the client's own numbers and the reports all live there. Nothing runs on a timer: every check and every report is run by a person.
+
+**Honesty rules for fulfillment:** we report what we did and what we measured. We never report a ranking or AI mention we did not see ourselves, and we never claim credit for changes we can't connect to our work. AI answers vary between people and over time, so every saved answer carries its date, question and app, and one answer is never called a result.
 
 ---
 
 ## Week 1: baseline
 
-1. Run the free check on the client's site and save the report link in the lead.
-2. Ask the same 5 to 10 questions in ChatGPT, Perplexity, Gemini and Google (for example "best {industry} in {city}", "{industry} near {neighbourhood} open Saturday"). Screenshot each answer with the date. This is the baseline.
-3. Get access: website (CMS or hosting), Google Business Profile (manager access, not ownership), Google Search Console, Bing Webmaster Tools.
-4. Agree a single correct **name, address, phone and hours** with the owner in writing. This is the "source of truth" for everything below.
+1. Add the client under Clients and press **Run website check now**. This first check is the "before" that every later report compares against.
+2. Run the speed and mobile check, and the listings check (Google is read by the website check; Bing, Apple, Facebook and Yelp are checked by hand from the search links).
+3. **AI answers, before any work starts.** Write the questions a customer would ask (the page suggests ten; the plan decides how many are reported each month). Ask each one by hand in the client's AI apps (ChatGPT, Google AI Mode and Gemini unless changed in Settings) and paste each answer into the client's page. Ask in a new chat each time, signed out where the app allows it, and ask each question at least twice on different days, because one answer proves nothing. Note which websites the answer names as its sources: those are the places to fix or get listed on. This is the baseline, and it cannot be made later, so do it in week 1.
+4. Get access: website (CMS or hosting), Google Business Profile (manager access, not ownership), Google Search Console, Bing Webmaster Tools. Every login stays the client's: we are added as a user, and we never keep a client's password in a chat or an email.
+5. Agree a single correct **name, address, phone and hours** with the owner in writing. This is the "source of truth" for everything below (Settings > Their correct details).
+6. Write down the client's own starting numbers (Report > Their own numbers): calls, website clicks and direction requests from the Google listing, the review count, and what the client counts as new enquiries.
 
 ## 1. Site fixes
 
@@ -68,17 +72,24 @@ The owner approves all copy before it goes live. We do not publish AI-generated 
 
 ## 7. Monthly reporting
 
-Each month the client gets a one-page report:
+Each month an owner makes the client's report by hand on the client's page (Report), reads it, and only then sends it. The report tool works by month. A Domination client is promised a report every week, so in the weeks between they get a short update written by hand with the same headings (work done, what changed, what is next). Before making the monthly report:
 
-1. **Work done**, task by task, with links.
-2. **Audit score** from the free check this month vs last month and vs baseline.
-3. **AI answer check:** the same questions as the baseline, in the same tools, with dated screenshots. Say plainly whether they were named, and that answers vary.
-4. **Google Business Profile insights** and **Search Console** clicks and impressions, if access was given.
-5. **Reviews:** new count and average rating.
-6. **Next month's plan.**
+1. Run the website check and the speed check again.
+2. Ask the AI questions again, the same questions in the same apps, and paste the answers.
+3. Type in the client's own numbers for the month (Report > Their own numbers), from their Google Business Profile and from the client. An empty box is left out of the report; never guess a number.
+4. Tick off the tasks that are done and add what is next.
+
+The report then shows, in this order:
+
+1. **Your numbers:** the client's own counts this month against last month.
+2. **AI answers:** how many of the answers named the business, app by app and question by question. The report says plainly that answers vary.
+3. **Website:** the check score now and before we started, and speed on phones and computers.
+4. **Progress since we started.**
+5. **Our work:** what was done this month and what is up next.
+6. **Listings and reviews.**
 
 No vanity numbers and no claims we can't show. If something got worse, say so and say what we'll do about it.
 
 ## Package scope
 
-What each plan includes is defined in `src/config.js` (`PACKAGES`) and printed in every report. Starter covers sections 1, 2 (core schema), 4 and a monthly report. Growth adds 3, 5 and the monthly AI answer check. Domination adds 6, new content each month, local PR outreach and a quarterly competitor gap review. If the config changes, update this paragraph.
+What each plan includes is defined in one place, `PACKAGES` in `src/config.js`, and the website, the reports and the client agreement's Schedule A all say the same. Read the list there before starting a client's work, and do exactly what their plan lists: this page describes how each kind of work is done, not who gets it.

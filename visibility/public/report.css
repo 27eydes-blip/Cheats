@@ -40,7 +40,10 @@ a { color: var(--blue-d); }
 .btn:hover { transform: translateY(-1px); }
 .btn.ghost { background: transparent; color: inherit; box-shadow: none; border: 1.5px solid currentColor; }
 .r-top .btn.ghost { color: #fff; border-color: rgba(199, 210, 232, .5); }
-@media (max-width: 30rem) { .brand small { display: none; } .brand-logo { height: 26px; } .r-top .btn { padding: .5rem .8rem; } }
+/* Phones: the logo and both buttons stay on one row. Under 360px wide the two buttons no longer fit beside
+   the logo, so "Download PDF" shows as "PDF" (the link keeps its full name for screen readers). */
+@media (max-width: 30rem) { .brand small { display: none; } .brand-logo { height: 24px; } .r-top .wrap { gap: .5rem; } .r-top .actions { flex-wrap: nowrap; gap: .4rem; } .r-top .btn { padding: .5rem .65rem; font-size: .86rem; white-space: nowrap; } }
+@media (max-width: 22.49rem) { .r-top .btn-long { display: none; } }
 
 /* sample report (/sample-report): a plain note that the business is made up */
 .sample-note { margin: 1.6rem 0 0; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.2rem; border: 1.5px dashed var(--blue); border-radius: 4px; background: var(--white); }

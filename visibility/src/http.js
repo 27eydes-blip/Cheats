@@ -112,7 +112,8 @@ export function randomToken(bytes = 24) {
 export const clientIp = (req) => req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || '0.0.0.0';
 export const ipHash = async (req, env) => (await sha256((env.IP_HASH_SALT || 'gleyde-visibility') + '|' + clientIp(req))).slice(0, 32);
 
-// fixed window counter in D1. Returns { ok, retryAfter }.
+// fixed window counter in D1. Returns { ok, retryAfter, n }: n is this call's own place in the count
+// (the database hands out each number once, so exactly one caller sees n equal to the limit).
 export async function rateLimit(env, key, limit, windowSec) {
   if (!env.DB) return { ok: true };
   const now = Math.floor(Date.now() / 1000);
@@ -121,8 +122,8 @@ export async function rateLimit(env, key, limit, windowSec) {
      ON CONFLICT(k) DO UPDATE SET n = CASE WHEN reset <= ?3 THEN 1 ELSE n + 1 END, reset = CASE WHEN reset <= ?3 THEN ?2 ELSE reset END
      RETURNING n, reset`,
   ).bind(key, now + windowSec, now).first();
-  if (row && row.n > limit) return { ok: false, retryAfter: Math.max(1, row.reset - now) };
-  return { ok: true };
+  if (row && row.n > limit) return { ok: false, retryAfter: Math.max(1, row.reset - now), n: row.n };
+  return { ok: true, n: row ? row.n : 0 };
 }
 
 export async function enforce(env, req, purpose, rules) {

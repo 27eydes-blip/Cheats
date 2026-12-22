@@ -839,6 +839,54 @@ tr.tax-done td { opacity: .6; }
 .promo-card { margin: 0 0 1rem; border-color: #F2C46D; background: #FFF9EC; }
 .promo-card h2 { font-size: 1.05rem; margin: 0 0 .35rem; }
 
+/* Caller terms: the box on Create account, the one-time "agree" screen and the Compliance page */
+.terms-box { max-height: 15rem; overflow-y: auto; padding: .8rem 1rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; text-align: left; }
+.terms-box:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.terms-h { margin: 0 0 .4rem; font-size: 1rem; }
+.terms-list { margin: 0; padding-left: 1.3rem; display: grid; gap: .45rem; font-size: .92rem; line-height: 1.5; }
+#terms-form .terms-box { max-height: none; margin-top: .6rem; }
+/* A new caller's first week (Home, until the first call is logged) */
+.first-week { margin: 0 0 1rem; border-color: var(--gold); background: var(--ice); }
+.first-week h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.first-week-list { margin: 0 0 .8rem; padding-left: 1.3rem; display: grid; gap: .4rem; text-align: left; }
+.first-week .btn { align-self: center; width: auto; }
+/* Niche picker: recommended and on-hold niches */
+.niche-pick .niche-tag { padding: .05rem .45rem; border-radius: 4px; background: #DCFCE7; color: var(--pass); font-size: .72rem; font-weight: 600; }
+.niche-pick.hold { cursor: not-allowed; opacity: .55; }
+.niche-pick.hold span { color: inherit; font-weight: 400; }
+#first-calls .row { flex-wrap: wrap; gap: .4rem .6rem; }
+.niche-name .pill { margin-left: .4rem; }
+.pill.muted { background: var(--ice); color: var(--ivory-2); }
+/* Owners: a client's own numbers (Clients > Report) */
+.num-rows { display: grid; gap: .7rem; text-align: left; }
+.num-row { display: grid; grid-template-columns: 1fr; gap: .2rem .8rem; align-items: center; }
+.num-row label { font-weight: 600; }
+.num-row .num-in { width: 100%; max-width: 9rem; }
+@media (min-width: 48rem) { .num-row { grid-template-columns: minmax(0, 22rem) 9rem minmax(0, 1fr); } }
+/* Owners: website visitors card */
+.visit-tiles.stats-strip.tight .stat { flex: 1 1 28%; }
+.backup-card > p { text-align: center; }
+.backup-card .row { justify-content: center; }
+.visit-grid { display: grid; gap: 1rem 2rem; margin-top: 1rem; text-align: left; }
+@media (min-width: 48rem) { .visit-grid { grid-template-columns: repeat(3, 1fr); } }
+.visit-col h3 { margin: 0 0 .4rem; font-size: .9rem; }
+.visit-list li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; }
+.visit-list li span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Owners: 2-step sign-in (the section under Change password, and the code box on the sign-in page) */
+.two-step { margin-top: 1.6rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--ice-2); border-radius: 4px; background: var(--ice); text-align: left; }
+#dlg-body .two-step h3 { margin-top: 0; }
+.two-step .pill { margin-right: .3rem; }
+.two-step .form-status:empty { display: none; }
+.qr-box { display: inline-block; max-width: 100%; padding: .4rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; line-height: 0; }
+.qr { width: 14rem; max-width: 100%; height: auto; aspect-ratio: 1; }
+.key-text { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+.key-text code, .codes-grid code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 1rem; letter-spacing: .04em; overflow-wrap: anywhere; }
+.codes-grid { list-style: none; margin: .8rem 0 0; padding: .8rem 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem 1.2rem; border: 1px solid var(--ice-2); border-radius: 4px; background: #fff; }
+.code-in, #l-code { letter-spacing: .1em; }
+.code-in { max-width: 16rem; }
+#l-code-wrap .linkish { margin-top: .1rem; }
+
 /* ---------- formal look (2026-12-21) ----------
    The company's document style: Inter everywhere (set in :root above), crisp corners, flat
    cards. Colours are unchanged. */

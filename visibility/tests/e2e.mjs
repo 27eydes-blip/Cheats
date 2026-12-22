@@ -4,11 +4,13 @@
 //   npm run e2e
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
 import { sha256 } from '../src/http.js';
-import { LEAD_AUTOFILL, PACKAGES, monthlyNow, newYearRateOn } from '../src/config.js';
+import { LEAD_AUTOFILL, PACKAGES, CALLER_TERMS, monthlyNow, newYearRateOn } from '../src/config.js';
+import jsQR from 'jsqr';
+import { totpCode, stepAt, STEP_SEC } from '../src/cc/twostep.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -234,10 +236,21 @@ try {
   await caller.fill('#s-pw2', 'a long enough password');
   assert.equal(await caller.isChecked('#s-keep'), true, 'keep me signed in starts ticked');
   await caller.uncheck('#s-keep');
+  // the caller terms: shown on the form, and the account is not made until the box is ticked
+  await caller.waitForSelector('#s-terms .terms-list li');
+  assert.equal(await caller.locator('#s-terms .terms-list li').count(), CALLER_TERMS.points.length);
+  assert.match(await caller.textContent('#s-terms'), /independent contractor/i);
+  assert.equal(await caller.isChecked('#s-agree'), false, 'the box starts empty');
+  await caller.click('#signup-form button[type=submit]');
+  await caller.waitForFunction(() => /Tick the box to agree to the caller terms/.test(document.querySelector('#signup-status').textContent));
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM users WHERE email = 'casey@example.org'").first('n'), 0);
+  await caller.check('#s-agree');
+  await caller.screenshot({ path: out + 'cc-signup-terms.png', fullPage: true });
   await caller.click('#signup-form button[type=submit]');
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
+  assert.equal(await env.DB.prepare("SELECT terms_version FROM users WHERE email = 'casey@example.org'").first('terms_version'), CALLER_TERMS.version, 'the version they agreed to is saved');
   assert.equal(await env.DB.prepare("SELECT signup_source FROM users WHERE email = 'casey@example.org'").first('signup_source'), 'sef');
   log('forgot password: the link opens its own form, and a waiting account is told so at sign-in');
   await caller.click('#to-login');
@@ -527,6 +540,46 @@ try {
   const ah = await admin.textContent('#view');
   assert.match(ah, /Needs you/); assert.match(ah, /Casey New signed up/); assert.match(ah, /New monthly revenue/); assert.match(ah, /Alex Rivera/);
   await admin.screenshot({ path: out + 'cc-home-admin.png', fullPage: true });
+
+  log('owner overview: website visitors, our own count (people only; no cookies)');
+  assert.match(await admin.textContent('#visitors-card'), /Website visitors/);
+  {
+    // two page loads by an ordinary browser: one from a Google result, one from a tagged link
+    const REAL = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const a1 = await fetch(url + '/about/', { headers: { 'user-agent': REAL, referer: 'https://www.google.com/' } });
+    assert.equal(a1.status, 200); assert.equal(a1.headers.get('set-cookie'), null, 'counting puts no cookie in the browser');
+    await fetch(url + '/?src=sef', { headers: { 'user-agent': REAL } });
+    await fetch(url + '/about/', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } });
+    await admin.waitForTimeout(300);
+    await admin.goto(url + '/team/#/future'); await admin.waitForSelector('text=Future');
+    await admin.goto(url + '/team/#/owner');
+    await admin.waitForSelector('#visitors-card .visit-grid');
+    const vc = await admin.textContent('#visitors-card');
+    assert.match(vc, /visitors?, last 7 days/); assert.match(vc, /google\.com/); assert.match(vc, /Link tagged "sef"/); assert.match(vc, /About/); assert.match(vc, /Home page/);
+    assert.match(vc, /Ran the free check/); assert.match(vc, /Our own count, with no cookies/); assert.match(vc, /Where visits came from/);
+    // the three totals read correctly for one and for many ("1 visitor", "2 visitors", "1 page opened")
+    for (const t of await admin.$$eval('#visitors-card .visit-tiles > *', (els) => els.map((x) => x.textContent))) {
+      const m = t.match(/^([\d,]+)\s*(visitor|page)(s?)( opened)?, last (7|30) days$/);
+      assert.ok(m, `visitor total reads oddly: "${t}"`);
+      assert.equal(m[3] === '', Number(m[1].replace(/,/g, '')) === 1, `singular or plural: "${t}"`);
+    }
+
+    // backup: the Needs you line jumps to the card on this page; the button saves one file with no passwords in it
+    assert.match(await admin.textContent('#backup-card'), /No backup has been downloaded yet/);
+    const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#backup-go')]);
+    assert.match(dl.suggestedFilename(), /^gleyde-marketing-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const saved = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+    assert.ok(saved.tables.users.length >= 4 && saved.tables.leads.length >= 1);
+    assert.ok(!JSON.stringify(saved).includes('pass_hash') && !('sessions' in saved.tables));
+    await admin.waitForSelector('#backup-card .form-status.ok');
+    assert.match(await admin.textContent('#backup-card'), /Last downloaded just now\./);
+    assert.equal((await caller.evaluate(() => fetch('/api/cc/backup', { headers: { accept: 'application/json' } }).then((r) => r.status))), 403);
+    await admin.locator('#visitors-card').scrollIntoViewIfNeeded();
+    await admin.screenshot({ path: out + 'cc-visitors.png' });
+    // callers cannot read it
+    const denied = await caller.evaluate(() => fetch('/api/cc/traffic', { headers: { accept: 'application/json' } }).then((r) => r.status));
+    assert.equal(denied, 403);
+  }
   await caller.setViewportSize({ width: 390, height: 844 });
   await caller.goto(url + '/team/#/home'); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
@@ -619,7 +672,9 @@ try {
   await admin.setViewportSize({ width: 1366, height: 900 });
   assert.equal((await caller.request.get(url + '/api/cc/tax')).status(), 403, 'callers are refused the tax data');
   await caller.goto(url + '/tax'); await caller.waitForSelector('#start-calling');
-  assert.doesNotMatch(await caller.textContent('#view'), /Taxes|W-9/);
+  assert.doesNotMatch(await caller.textContent('#view'), /Taxes|Money to keep|1099|Deadlines|EIN|set aside/i, 'nothing from the Tax page');
+  // the one tax thing a caller does see: whether their own W-9 is on file (an owner just recorded Alex's)
+  assert.equal(await caller.textContent('#w9-line'), 'Tax form (W-9): on file.');
 
   log('owners: Future (ordered to-do, Free and Paid lists, steps), far right of the Owner tab; fits a phone; callers never see it');
   await admin.setViewportSize({ width: 1366, height: 900 });
@@ -712,6 +767,42 @@ try {
   await admin.click('.client-tabs a:has-text("Settings")');
   await admin.waitForSelector('text=Client login is on');
   await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-settings.png', fullPage: true });
+  // Report: the client's own numbers are typed in for the picked month and open the report
+  await admin.click('.client-tabs a:has-text("Report")');
+  await admin.waitForSelector('#client-numbers #num-calls');
+  await admin.selectOption('.client-body select[aria-label="Report month"]', { index: 1 }); // this month
+  await admin.fill('#num-calls', 'lots');
+  await admin.click('#client-numbers button[type=submit]');
+  await admin.waitForSelector('#client-numbers .form-status.error');
+  await admin.fill('#num-calls', '42'); await admin.fill('#num-enquiries', '9');
+  await admin.click('#client-numbers button[type=submit]');
+  await admin.waitForSelector('#client-numbers .form-status.ok');
+  assert.match(await admin.textContent('#client-numbers .form-status'), /^Saved for [A-Z][a-z]+ \d{4}\./);
+  assert.equal(await admin.inputValue('#num-calls'), '42');
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-report.png', fullPage: true });
+  {
+    const made = await admin.evaluate(async () => { const id = location.hash.match(/clients\/(\d+)/)[1]; const mo = document.querySelector('.client-body select[aria-label="Report month"]').value; const r = await fetch(`/api/cc/clients/${id}/report`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ month: mo }) }); return r.json(); });
+    const rp = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await rp.goto(url + made.url);
+    assert.match(await rp.textContent('main'), /Your numbers/);
+    assert.match(await rp.textContent('main'), /Phone calls from the Google listing\s*42/);
+    assert.ok(await rp.evaluate(() => document.documentElement.scrollWidth <= 390), 'the report with its numbers table fits a phone');
+    // the bar at the top stays one tidy row on a phone: logo, Download PDF, Print
+    await rp.evaluate(() => document.fonts.ready);
+    const bar = () => rp.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return { h: b('.r-top').height, pdf: b('.r-top .actions a.btn').top, print: b('#print').top, long: getComputedStyle(document.querySelector('.r-top .btn-long')).display !== 'none', fits: document.documentElement.scrollWidth <= innerWidth }; });
+    let tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && tb.long && tb.fits, `report header on a 390px phone: one row with the full "Download PDF" label (${JSON.stringify(tb)})`);
+    await rp.setViewportSize({ width: 360, height: 640 }); await rp.waitForTimeout(150);
+    tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && tb.long && tb.fits, `report header on a 360px phone: still one row with the full label (${JSON.stringify(tb)})`);
+    await rp.setViewportSize({ width: 320, height: 640 }); await rp.waitForTimeout(150);
+    tb = await bar();
+    assert.ok(tb.h < 72 && Math.abs(tb.pdf - tb.print) < 1 && !tb.long && tb.fits, `report header on a 320px phone: one row, the label shortened to "PDF" (${JSON.stringify(tb)})`);
+    assert.equal(await rp.getAttribute('.r-top .actions a.btn', 'aria-label'), 'Download PDF');
+    await rp.setViewportSize({ width: 390, height: 844 });
+    await rp.waitForTimeout(600); await rp.screenshot({ path: out + 'client-report-numbers-phone.png', fullPage: true });
+    await rp.close();
+  }
   await admin.click('.client-tabs a:has-text("Overview")');
   await admin.waitForSelector('.todo');
   assert.match(await admin.textContent('#view'), /Paste this month's AI answers \(1 of 30 done\)/);
@@ -793,9 +884,32 @@ try {
   const casey = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   watch(casey, 'casey');
   await casey.goto(url + '/team/');
+  // someone who joined before the current caller terms is asked once, before anything else opens
+  await env.DB.prepare("UPDATE users SET terms_version = '2020-01-01' WHERE email = 'casey@example.org'").run();
   await casey.fill('#l-email', 'casey@example.org'); await casey.fill('#l-pw', 'a long enough password'); await casey.click('#login-form button[type=submit]');
+  await casey.waitForSelector('#terms-form');
+  assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until the terms are agreed to');
+  assert.equal(await casey.locator('#terms-form .terms-list li').count(), CALLER_TERMS.points.length);
+  assert.ok(await casey.evaluate(() => document.documentElement.scrollWidth <= 390), 'the terms screen fits a phone');
+  await casey.screenshot({ path: out + 'cc-terms-phone.png', fullPage: true });
+  await casey.goto(url + '/team/#/leads'); await casey.waitForSelector('#terms-form'); // no way around it by URL
+  await casey.click('#terms-go');
+  await casey.waitForFunction(() => /Tick the box/.test(document.querySelector('#terms-form').textContent));
+  await casey.check('#terms-agree');
+  await casey.click('#terms-go');
   await casey.waitForSelector('text=Pick your niche');
+  assert.equal(await env.DB.prepare("SELECT terms_version FROM users WHERE email = 'casey@example.org'").first('terms_version'), CALLER_TERMS.version);
   assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until a niche is picked');
+  // recommended niches come first with a tag; niches on hold cannot be picked
+  assert.match(await casey.textContent('[data-niche="HVAC"] .niche-tag'), /Recommended/);
+  assert.equal(await casey.locator('[data-niche="Gyms"] .niche-tag').count(), 0);
+  assert.ok(await casey.isDisabled('[data-niche="Painters"]'), 'a niche on hold cannot be picked');
+  assert.match(await casey.textContent('[data-niche="Painters"]'), /On hold for now/);
+  assert.match(await casey.textContent('#niche-rec-note'), /good place to start/);
+  {
+    const order = await casey.locator('.niche-pick').evaluateAll((list) => list.map((b) => (b.classList.contains('hold') ? 2 : b.classList.contains('rec') ? 0 : 1)));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'recommended first, on hold last');
+  }
   assert.match(await casey.textContent('[data-niche="HVAC"]'), /Open · 4 spots left/, 'Bo works HVAC: 4 of 5 spots left');
   assert.match(await casey.textContent('[data-niche="Roofers"]'), /Open · 5 spots left/);
   LEAD_AUTOFILL.callersPerNiche = 1; // a full niche looks like this
@@ -821,13 +935,31 @@ try {
   await casey.click('#more-btn');
   assert.equal(await casey.locator('#dlg .more-grid a[data-view="niche"]').count(), 1, 'Niche is a page in More, once');
   await casey.click('#dlg-close');
-  await casey.click('[data-niche="Painters"]');
+  await casey.click('[data-niche="Gyms"]');
   await casey.waitForSelector('#niche-go');
   assert.match(await casey.textContent('#dlg-body'), /Roofers opens up for someone else/);
   await casey.screenshot({ path: out + 'cc-switch-niche-phone.png' });
   await casey.click('#niche-go');
-  await casey.waitForFunction(() => /Your niche: Painters/.test(document.querySelector('#view').textContent));
-  assert.equal(await env.DB.prepare("SELECT n.niche FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.email = 'casey@example.org'").first('niche'), 'Painters');
+  await casey.waitForFunction(() => /Your niche: Gyms/.test(document.querySelector('#view').textContent));
+  assert.equal(await env.DB.prepare("SELECT n.niche FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.email = 'casey@example.org'").first('niche'), 'Gyms');
+  // a new caller who has not called yet sees the first-week card, with the steps and their own countdown
+  await casey.waitForSelector('#first-week');
+  assert.match(await casey.textContent('#first-week'), /first/i);
+  assert.ok(!/\$\d|%/.test(await casey.textContent('#first-week')), 'no pay or price on the first-week card');
+  await casey.screenshot({ path: out + 'cc-first-week-phone.png', fullPage: true });
+  // their niche is put on hold later: they are sent back to the picker and told why
+  await env.DB.prepare("UPDATE caller_niches SET niche = 'Painters' WHERE user_id = (SELECT id FROM users WHERE email = 'casey@example.org')").run();
+  await casey.reload();
+  await casey.waitForSelector('#niche-held');
+  assert.match(await casey.textContent('#niche-held'), /Painters is on hold for now/);
+  assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until another niche is picked');
+  await casey.screenshot({ path: out + 'cc-niche-held-phone.png', fullPage: true });
+  await casey.click('[data-niche="Gyms"]');
+  await casey.waitForSelector('#niche-go');
+  assert.doesNotMatch(await casey.textContent('#dlg-body'), /opens up for someone else/, 'a niche on hold has no spot to give back');
+  await casey.click('#niche-go');
+  await casey.waitForSelector('#start-calling');
+  assert.match(await casey.textContent('#view'), /Your niche: Gyms/);
   await casey.context().close();
 
   log('owners change one caller\'s commission with the same confirm steps');
@@ -888,6 +1020,126 @@ try {
   assert.equal(await caller.locator('#cc-tabbar > *').count(), 0, 'and no bottom bar either');
   assert.equal((await caller.request.get(url + '/api/cc/leads')).status(), 403, 'the server refuses too');
   await caller.screenshot({ path: out + 'cc-temp-password.png' });
+
+  log('2-step sign-in: an owner turns it on from "Needs you", with the password, a QR code and a first code');
+  // What an authenticator app would show. Each code is good once, so every use takes a later 30-second step
+  // than the one before (the server takes the step before, this one and the next), waiting only if it must.
+  let lastStep = 0;
+  const appCode = async (key) => {
+    for (;;) {
+      const ms = Date.now(), now = stepAt(ms), into = (ms / 1000) % STEP_SEC;
+      const step = Math.max(lastStep + 1, into < STEP_SEC - 8 ? now - 1 : now);
+      if (step <= now + 1) { lastStep = step; return totpCode(key, step); }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  };
+  const notTheCode = async (key) => { const t = stepAt(Date.now()), good = new Set(await Promise.all([-2, -1, 0, 1, 2].map((d) => totpCode(key, t + d)))); let c = 100000; while (good.has(String(c))) c++; return String(c); };
+  const two = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  watch(two, 'two-step');
+  const twoSignIn = async () => { await two.fill('#l-email', 'tristan@gleyde.test'); await two.fill('#l-pw', SEED_PASSWORD); await two.click('#login-form button[type=submit]'); };
+  const twoSignOut = async () => { await two.click('#logout'); await two.click('#ask-yes'); await two.waitForSelector('#login-screen:not([hidden])'); };
+  await two.goto(url + '/team/');
+  await twoSignIn();
+  await two.waitForSelector('#app:not([hidden])');
+  await two.goto(url + '/team/#/owner');
+  await two.click('text=2-step sign-in is off for your account');
+  await two.waitForSelector('#two-step-on');
+  assert.equal(await two.textContent('#dlg-title'), 'Password and 2-step sign-in');
+  assert.match(await two.textContent('#two-step-state'), /Off/);
+  await two.click('#two-step-on');
+  await two.fill('#ts-pw', 'not the password at all'); await two.click('#two-step-start button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  assert.match(await two.textContent('#two-step .form-status.error'), /password is incorrect/, 'the password comes first');
+  await two.fill('#ts-pw', SEED_PASSWORD); await two.click('#two-step-start button[type=submit]');
+  await two.waitForFunction(() => document.querySelector('#ts-qr')?.width >= 700);
+  const twoKey = (await two.textContent('#ts-key')).replace(/\s/g, '');
+  assert.match(twoKey, /^[A-Z2-7]{32}$/);
+  const twoLink = `otpauth://totp/Gleyde%20Marketing:tristan%40gleyde.test?secret=${twoKey}&issuer=Gleyde%20Marketing`;
+  const qrPx = await two.evaluate(() => { const c = document.querySelector('#ts-qr'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: Array.from(d.data) }; });
+  assert.equal(jsQR(Uint8ClampedArray.from(qrPx.data), qrPx.w, qrPx.h)?.data, twoLink, 'the QR code on the page scans to the setup link for this key');
+  assert.equal(await two.getAttribute('#ts-open', 'href'), twoLink);
+  assert.equal(await env.DB.prepare("SELECT totp_secret FROM users WHERE email = 'tristan@gleyde.test'").first('totp_secret'), null, 'not on until a first code');
+  await two.locator('#two-step').scrollIntoViewIfNeeded();
+  await two.screenshot({ path: out + 'cc-two-step-scan.png' });
+  await two.fill('#ts-code', await notTheCode(twoKey)); await two.click('#two-step-confirm button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  await two.fill('#ts-code', await appCode(twoKey)); await two.click('#two-step-confirm button[type=submit]');
+  await two.waitForSelector('#ts-codes');
+  const twoCodes = await two.locator('#ts-codes code').allTextContents();
+  assert.equal(twoCodes.length, 10);
+  assert.ok(twoCodes.every((c) => /^[a-hjkmnp-z2-9]{5}-[a-hjkmnp-z2-9]{5}$/.test(c)));
+  assert.ok(await two.isDisabled('#ts-done'), 'Done waits for the tick');
+  await two.screenshot({ path: out + 'cc-two-step-codes.png' });
+
+  log('2-step sign-in: closing the box while the recovery codes show asks first');
+  await two.keyboard.press('Escape');
+  await two.waitForSelector('#ask[open]');
+  assert.match(await two.textContent('#ask-title'), /Close without saving your recovery codes/);
+  await two.click('#ask-no');
+  await two.click('#dlg-close'); await two.waitForSelector('#ask[open]'); await two.click('#ask-no');
+  assert.ok(await two.locator('#dlg').evaluate((d) => d.open), 'still open, codes still there');
+  assert.equal((await two.locator('#ts-codes code').allTextContents()).join(), twoCodes.join());
+  await two.check('#ts-saved'); await two.click('#ts-done');
+  await two.waitForSelector('#two-step-off');
+  assert.match(await two.textContent('#two-step-state'), /On.*10 recovery codes left/);
+  await two.click('#dlg-close');
+  assert.ok(!(await two.locator('#dlg').evaluate((d) => d.open)), 'closes without asking once the codes are saved');
+  // the reminder leaves Home once the codes are saved (Home is redrawn behind the box)
+  await two.waitForFunction(() => /Needs you/.test(document.querySelector('#view').textContent) && !/2-step sign-in is off/.test(document.querySelector('#view').textContent));
+  const twoRow = await env.DB.prepare("SELECT totp_secret, recovery_codes FROM users WHERE email = 'tristan@gleyde.test'").first();
+  assert.equal(twoRow.totp_secret, twoKey);
+  assert.ok(twoCodes.every((c) => !twoRow.recovery_codes.includes(c) && !twoRow.recovery_codes.includes(c.replace('-', ''))), 'recovery codes are stored only as hashes');
+  await admin.goto(url + '/team/#/team');
+  await admin.waitForSelector('tr:has-text("Tristan Kerr")');
+  assert.match(await admin.textContent('tr:has-text("Tristan Kerr")'), /Active · 2-step sign-in on/, 'the other owner sees that it is on');
+  assert.match(await admin.textContent('tr:has-text("Sam Eyde III")'), /Active · 2-step sign-in off/);
+
+  log('2-step sign-in: the password alone no longer signs in; a code from the app does, once');
+  await twoSignOut();
+  assert.ok(await two.isHidden('#l-code-wrap'), 'no code box until the password is right');
+  await twoSignIn();
+  await two.waitForSelector('#l-code-wrap:not([hidden])');
+  assert.match(await two.textContent('#login-status'), /Enter the 6-digit code from your authenticator app/);
+  assert.doesNotMatch(await two.getAttribute('#login-status', 'class'), /error/, 'asking for the code is not shown as a mistake');
+  assert.equal(await two.evaluate(() => document.activeElement.id), 'l-code');
+  assert.ok(await two.isHidden('#app'));
+  await two.fill('#l-code', await notTheCode(twoKey)); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#login-status.error');
+  assert.match(await two.textContent('#login-status'), /not right/);
+  await two.screenshot({ path: out + 'cc-two-step-sign-in.png' });
+  await two.fill('#l-code', await appCode(twoKey)); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#app:not([hidden])');
+  assert.ok(!(await two.locator('#dlg').evaluate((d) => d.open)));
+
+  log('2-step sign-in: a recovery code signs in once, and the page says how many are left');
+  await twoSignOut();
+  await twoSignIn();
+  await two.waitForSelector('#l-code-wrap:not([hidden])');
+  await two.click('#l-code-swap');
+  assert.equal(await two.textContent('#l-code-label'), 'Recovery code');
+  assert.equal(await two.getAttribute('#l-code', 'inputmode'), 'text', 'letters can be typed on a phone');
+  await two.fill('#l-code', twoCodes[4].toUpperCase().replace('-', ' ')); await two.click('#login-form button[type=submit]');
+  await two.waitForSelector('#recovery-used');
+  assert.match(await two.textContent('#dlg-body'), /You have 9 recovery codes left/);
+  await two.click('#recovery-used button:has-text("Open 2-step sign-in")');
+  await two.waitForSelector('#two-step-off');
+  assert.match(await two.textContent('#two-step-state'), /9 recovery codes left/);
+
+  log('2-step sign-in: turning it off takes the password and a code');
+  await two.click('#two-step-off');
+  await two.fill('#ts-pw', SEED_PASSWORD); await two.fill('#ts-code', await notTheCode(twoKey)); await two.click('#two-step-off-form button[type=submit]');
+  await two.waitForSelector('#two-step .form-status.error');
+  assert.ok(await env.DB.prepare("SELECT totp_secret FROM users WHERE email = 'tristan@gleyde.test'").first('totp_secret'), 'still on after a wrong code');
+  await two.fill('#ts-code', await appCode(twoKey)); await two.click('#two-step-off-form button[type=submit]');
+  await two.waitForSelector('#two-step-on');
+  assert.match(await two.textContent('#two-step'), /2-step sign-in is off\. Your password alone signs you in again/);
+  assert.deepEqual(Object.values(await env.DB.prepare("SELECT totp_secret, totp_pending, totp_last_step, totp_on_at, recovery_codes FROM users WHERE email = 'tristan@gleyde.test'").first()), [null, null, null, null, null]);
+  await admin.goto(url + '/team/#/activity');
+  await admin.waitForSelector('text=Who changed what');
+  const twoLog = await admin.textContent('#view tbody');
+  for (const line of ['Turned on 2-step sign-in', 'Signed in with a recovery code', 'Turned off 2-step sign-in']) assert.ok(twoLog.includes(line), `the activity log shows: ${line}`);
+  assert.ok(!twoLog.includes(twoKey) && twoCodes.every((c) => !twoLog.includes(c)), 'and never the key or a code');
+  await two.context().close();
 
   assert.deepEqual(problems, [], 'console errors or CSP violations');
   console.log('\ne2e passed');

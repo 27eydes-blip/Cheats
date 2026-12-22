@@ -2,7 +2,9 @@
 // the first prospect missed her call).
 //
 //   sendDueReminders(env)   the 10-minute cron: emails each booked prospect 24 hours before and about an
-//                           hour before the call, with the Meet link and a reschedule link
+//                           hour before the call, with the Meet link and a reschedule link. It also sends
+//                           the caller who booked the meeting one note on the morning of the call, asking
+//                           them to confirm it with the business by phone (Dec 21 2026 gaps review).
 //   handleManage(...)       /m/<token>: the prospect sees their call, moves it to another open time with
 //                           one click, or cancels it. GET only shows the page (link checkers in mail
 //                           apps open links on their own), changes need a POST from the page's buttons.
@@ -14,7 +16,8 @@
 import { BRAND, LIMITS, MEETINGS, REMINDERS, newYearLine } from './config.js';
 import { escapeHtml as e, randomToken, enforce, sameOrigin } from './http.js';
 import { sendEmail, emailConfigured } from './email.js';
-import { ics, dayKey } from './cc/calendar.js';
+import { ics, dayKey, localDate, zonedToUtc } from './cc/calendar.js';
+import { normPhone, fmtPhone } from './audit/extract.js';
 import { slots } from './cc/api.js';
 import { deleteMeetEvent, moveMeetEvent } from './google.js';
 import { alertLater, clean, fmtAlertTime } from './discord.js';
@@ -25,7 +28,7 @@ const HOUR = 3600e3;
 let schemaReady = false;
 export async function ensureReminderSchema(env) {
   if (schemaReady) return;
-  for (const col of ['manage_token TEXT', 'prospect_tz TEXT', 'reminder_day_at INTEGER', 'reminder_hour_at INTEGER', 'reschedules INTEGER NOT NULL DEFAULT 0']) {
+  for (const col of ['manage_token TEXT', 'prospect_tz TEXT', 'reminder_day_at INTEGER', 'reminder_hour_at INTEGER', 'reschedules INTEGER NOT NULL DEFAULT 0', 'reminder_booker_at INTEGER']) {
     try { await env.DB.prepare(`ALTER TABLE meetings ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
   await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS meetings_manage_token ON meetings(manage_token)').run();
@@ -114,6 +117,81 @@ export function dueReminder(m, now = Date.now()) {
   return null;
 }
 
+// ---------- the morning-of note to the caller who booked the meeting ----------
+
+// When the note for a meeting goes out: REMINDERS.bookerMorningHour (Eastern) on the day of the call. A
+// call that starts within two hours of that gets it at 6 PM the evening before instead.
+export function bookerNoteFrom(m) {
+  const tz = MEETINGS.timezone;
+  const { y, mo, d } = localDate(m.starts_at, tz);
+  const morning = zonedToUtc(y, mo, d, REMINDERS.bookerMorningHour * 60, tz);
+  return m.starts_at - morning < 2 * HOUR ? morning - 15 * HOUR : morning;
+}
+// Is the note due now? Never for a meeting booked after that moment (the caller has just spoken to them),
+// and never when the call is about to start.
+export function bookerNoteDue(m, now = Date.now()) {
+  if (REMINDERS.bookerMorningHour == null || m.status !== 'booked' || m.reminder_booker_at || m.starts_at <= now) return false;
+  const from = bookerNoteFrom(m);
+  if ((m.created_at || 0) > from) return false;
+  return now >= from && m.starts_at - now >= 45 * 60e3;
+}
+// the best number to reach them: the one the caller wrote in the closing brief, else the lead's own
+const briefPhone = (m) => { try { return String(JSON.parse(m.brief || '{}').bestPhone || '').trim(); } catch { return ''; } };
+// { subject, text } for the caller. No price, no plan and no owner names: only what the caller already has.
+export function bookerNoteEmail(m, { now = Date.now(), base = BRAND.siteUrl } = {}) {
+  const tz = meetingTz(m);
+  const time = fmtTime(m.starts_at, tz);
+  const dayWord = dayKey(m.starts_at, tz) === dayKey(now, tz) ? 'today' : dayKey(m.starts_at, tz) === dayKey(now + 24 * HOUR, tz) ? 'tomorrow' : `on ${fmtDay(m.starts_at, tz)}`;
+  const them = firstWord(m.prospect_name);
+  const me = firstWord(m.booker_name);
+  const phone = briefPhone(m) || fmtPhone(m.phone_norm) || m.phone || '';
+  const subject = `${dayWord === 'today' ? 'Today' : dayWord === 'tomorrow' ? 'Tomorrow' : fmtDay(m.starts_at, tz)} at ${time}: confirm your meeting with ${m.business}`;
+  const text = `Hi${me ? ' ' + me : ''},
+
+The meeting you booked with ${them ? `${them} at ` : ''}${m.business} is ${dayWord} at ${time} (their time).
+
+Please give them a quick call ${dayWord === 'today' ? 'today' : 'before then'} to confirm. A short personal check-in on the day is the best way we know to prevent a no-show. Something like:
+
+"Hi${them ? ' ' + them : ''}, it's ${me || 'me'} with ${BRAND.division}. Just confirming our ${MEETINGS.lengthMin}-minute video call ${dayWord} at ${time}. The link is in your email. Does that time still work?"
+${phone ? `\nBest number: ${phone}\n` : ''}
+Call inside the calling hours for their state. Send a text instead only if they told you a text is fine.
+
+If they need another time, they can move the call themselves with the link in their confirmation and reminder emails. Tell us in the team chat if anything changes.
+
+Your meetings: ${String(base).replace(/\/+$/, '')}/team/#/calendar
+
+${BRAND.division}
+${BRAND.company}`;
+  return { subject, text };
+}
+
+// Sends the note for every meeting where it is due. Claimed in D1 first, like the prospect reminders.
+async function sendBookerNotes(env, now, fetchImpl, failed) {
+  if (REMINDERS.bookerMorningHour == null) return 0;
+  // callers only: an owner who booked a call runs it too, and website bookings have no caller
+  const { results } = await env.DB.prepare(`SELECT m.id, m.starts_at, m.created_at, m.status, m.prospect_name, m.prospect_tz, m.brief, m.reminder_booker_at,
+      l.business, l.phone, l.phone_norm, l.timezone, u.name AS booker_name, u.email AS booker_email
+    FROM meetings m JOIN leads l ON l.id = m.lead_id JOIN users u ON u.id = m.booked_by
+    WHERE m.status = 'booked' AND m.starts_at > ? AND m.starts_at <= ? AND m.reminder_booker_at IS NULL AND u.role = 'caller' AND u.active = 1
+    ORDER BY m.starts_at LIMIT 50`).bind(now, now + 30 * HOUR).all();
+  let sent = 0;
+  for (const m of results) {
+    if (!bookerNoteDue(m, now) || !m.booker_email) continue;
+    // a number that went on the do-not-call list after the meeting was booked is never suggested for a call
+    const numbers = [...new Set([m.phone_norm, normPhone(briefPhone(m))].filter(Boolean))];
+    const blocked = numbers.length ? await env.DB.prepare(`SELECT 1 FROM dnc WHERE phone_norm IN (${numbers.map(() => '?').join(',')}) LIMIT 1`).bind(...numbers).first() : null;
+    const claim = await env.DB.prepare("UPDATE meetings SET reminder_booker_at = ? WHERE id = ? AND reminder_booker_at IS NULL AND status = 'booked' AND starts_at = ?").bind(now, m.id, m.starts_at).run();
+    if (!claim.meta?.changes || blocked) continue;
+    const s = await sendEmail(env, { to: m.booker_email, ownersDirect: true, replyTo: BRAND.contactEmail, ...bookerNoteEmail(m, { now, base: siteBase(env) }) }, fetchImpl);
+    if (s.sent) sent++;
+    else {
+      failed.push({ id: m.id, kind: 'booker', error: s.error });
+      await env.DB.prepare('UPDATE meetings SET reminder_booker_at = NULL WHERE id = ? AND reminder_booker_at = ?').bind(m.id, now).run();
+    }
+  }
+  return sent;
+}
+
 // The cron. Sends every reminder that is due. Each one is claimed in D1 before it is sent, so two runs
 // can never send the same reminder twice; a failed send is un-claimed and tried again on the next run.
 export async function sendDueReminders(env, { now = Date.now(), fetchImpl } = {}) {
@@ -145,7 +223,9 @@ export async function sendDueReminders(env, { now = Date.now(), fetchImpl } = {}
       await env.DB.prepare(`UPDATE meetings SET ${col} = NULL WHERE id = ? AND ${col} = ?`).bind(m.id, now).run();
     }
   }
-  return { sent, failed };
+  // the caller's morning-of note is counted on its own, so "sent" stays the number of prospect reminders
+  const bookerNotes = await sendBookerNotes(env, now, fetchImpl, failed);
+  return { sent, bookerNotes, failed };
 }
 
 // ---------- /m/<token>: the prospect moves or cancels their call ----------
@@ -232,7 +312,7 @@ async function moveMeeting(req, env, ctx, m, start, now) {
   const seq = (m.reschedules || 0) + 1;
   let changed;
   try {
-    changed = await env.DB.prepare("UPDATE meetings SET starts_at = ?, ends_at = ?, status = 'booked', reminder_day_at = NULL, reminder_hour_at = NULL, reschedules = ? WHERE id = ? AND starts_at = ? AND status = ?")
+    changed = await env.DB.prepare("UPDATE meetings SET starts_at = ?, ends_at = ?, status = 'booked', reminder_day_at = NULL, reminder_hour_at = NULL, reminder_booker_at = NULL, reschedules = ? WHERE id = ? AND starts_at = ? AND status = ?")
       .bind(slot.start, slot.end, seq, m.id, m.starts_at, m.status).run();
   } catch { return page('That time was just taken', '<p>Someone booked it a moment ago. Please go back and pick another time.</p><p><a class="btn" href="">Pick another time</a></p>', 409); }
   if (!changed.meta?.changes) return back(req);

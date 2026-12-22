@@ -11,6 +11,7 @@
 // An alert never blocks or breaks the action that caused it.
 
 import { MEETINGS } from './config.js';
+import { rateLimit } from './http.js';
 
 const WEBHOOK_RE = /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
@@ -61,3 +62,38 @@ export function alertLater(env, ctx, lines) {
   if (ctx?.waitUntil) ctx.waitUntil(p);
   return p;
 }
+
+// ---------- something broke: tell the owners once, not on every failed request ----------
+// (Dec 21 2026 gaps review: nobody would know the site was failing until a caller said so.)
+// kind: 'error' (a request failed on our side), 'writes' (the database's daily write limit was reached)
+// or 'cron' (a timed job failed). At most one alert per kind every PROBLEM_QUIET_MIN minutes: a counter in
+// the database is shared by every running copy of the Worker, and a timer in memory still holds one copy
+// back when the database itself is the thing that is down.
+export const PROBLEM_QUIET_MIN = 30;
+const lastProblem = new Map();
+const PROBLEM_TEXT = {
+  error: 'The website hit an error and showed someone "Something went wrong on our side".',
+  writes: 'The database reached its daily write limit, so the team cannot save changes until it resets (midnight UTC).',
+  cron: 'A timed job (lead top-up or meeting reminders) failed.',
+};
+// an address with any link token taken out, so a report or meeting link never lands in the channel
+export const safeWhere = (path) => clean(String(path || '').split('?')[0].replace(/[A-Za-z0-9_-]{16,}/g, '(link)').slice(0, 80));
+
+// Returns a promise that settles when the alert has been posted (or skipped); it never throws. The caller
+// hands it to ctx.waitUntil so the visitor's answer never waits on it.
+export async function problemAlert(env, kind, { where = '', what = '' } = {}, now = Date.now(), fetchImpl) {
+  try {
+    if (!discordConfigured(env) || !PROBLEM_TEXT[kind]) return null;
+    const last = lastProblem.get(kind) || 0;
+    if (now - last < PROBLEM_QUIET_MIN * 60e3) return null;
+    lastProblem.set(kind, now);
+    let allowed = true;
+    try { allowed = (await rateLimit(env, `all:problem:${kind}:${PROBLEM_QUIET_MIN * 60}`, 1, PROBLEM_QUIET_MIN * 60)).ok; } catch { /* the database is down: the timer above is the only guard */ }
+    if (!allowed) return null;
+    const lines = [`🚨 ${PROBLEM_TEXT[kind]}`, where ? `Where: ${safeWhere(where)}` : null, what ? `What: ${clean(what)}` : null,
+      `One alert at most every ${PROBLEM_QUIET_MIN} minutes. Details: Cloudflare > Workers > gleyde-visibility > Logs.`];
+    return await ownerAlert(env, lines, fetchImpl);
+  } catch { return null; }
+}
+// tests only: forget the in-memory timers
+export const resetProblemAlerts = () => lastProblem.clear();

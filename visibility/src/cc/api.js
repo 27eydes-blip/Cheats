@@ -6,6 +6,7 @@ import { requireUser, login, logout, changePassword, hashPassword, passwordProbl
 import { STATUSES, OWNER_STATUSES, STATUS_LABELS, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
+import { buildBackup } from './backup.js';
 import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
@@ -17,15 +18,16 @@ import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { ensureReminderSchema, newManageToken, manageUrl } from '../reminders.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
+import { TRAFFIC, CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CALLER_RULES, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
+import { handleTwoStep, signInCode } from './twostep.js';
 import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeConfigured } from '../stripe.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
-import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
+import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, nicheHold, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
 import { handleTax, payoutProblem } from './tax.js';
 import { handleFuture } from './future.js';
@@ -35,6 +37,7 @@ import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
 import { readBrief, briefText, readFirstName, readConfirmedLive } from './brief.js';
 import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
+import { trafficSummary } from '../traffic.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -54,6 +57,14 @@ async function ensureSchema(env) {
   }
   // migration 0027: where a caller heard about us (?src= on the /team link), for comparing recruiting plays
   try { await env.DB.prepare('ALTER TABLE users ADD COLUMN signup_source TEXT').run(); } catch { /* already there */ }
+  // migration 0028: caller terms accepted, when an owner approved the account, last first-calls reminder
+  // (one read to see what is missing, instead of four writes that fail once the columns exist)
+  const userCols = new Set((await env.DB.prepare('PRAGMA table_info(users)').all()).results.map((c) => c.name));
+  // migration 0032: 2-step sign-in for owners (twostep.js)
+  for (const [name, type] of [['terms_version', 'TEXT'], ['terms_at', 'INTEGER'], ['approved_at', 'INTEGER'], ['nudged_at', 'INTEGER'],
+    ['totp_secret', 'TEXT'], ['totp_pending', 'TEXT'], ['totp_last_step', 'INTEGER'], ['totp_on_at', 'INTEGER'], ['recovery_codes', 'TEXT']]) {
+    if (!userCols.has(name)) { try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${name} ${type}`).run(); } catch { /* added by another request */ } }
+  }
   // migration 0018: the closing brief saved with each meeting booked from /team
   try { await env.DB.prepare('ALTER TABLE meetings ADD COLUMN brief TEXT').run(); } catch { /* already there */ }
   // migration 0016: "Keep me signed in"
@@ -85,7 +96,9 @@ export async function assignByNiche(env) {
   const holders = (await env.DB.prepare(`SELECT n.user_id, lower(trim(n.niche)) AS k,
       (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status IN ${OPEN}) AS open,
       (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status = 'New') AS fresh
-    FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1 AND u.role IN ('caller', 'admin')`).all()).results;
+    FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1 AND u.role IN ('caller', 'admin')`).all()).results
+    // a niche on hold hands nothing out: its leads wait unassigned until the hold is lifted
+    .filter((h) => !nicheHold(h.k));
   if (!holders.length) return 0;
   const byNiche = new Map();
   for (const h of holders) { if (!byNiche.has(h.k)) byNiche.set(h.k, []); byNiche.get(h.k).push(h); }
@@ -124,6 +137,14 @@ async function nicheOf(env, userId) {
   return (await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(userId).first('niche')) || null;
 }
 
+// What /me says about someone's niche. A caller whose niche is on hold gets niche: null (so the page sends
+// them to the picker) and heldNiche: the niche they must leave. Owners keep theirs on screen, marked.
+async function myNiche(env, me) {
+  const niche = await nicheOf(env, me.id);
+  if (niche && nicheHold(niche)) return me.role === 'admin' ? { niche, heldNiche: niche } : { niche: null, heldNiche: niche };
+  return { niche };
+}
+
 // `quiet`: the person choosing is a caller, who must never learn who else works a niche.
 // Up to LEAD_AUTOFILL.callersPerNiche people can share one niche; each keeps a private list.
 const CAP = () => Math.max(1, LEAD_AUTOFILL.callersPerNiche || 1);
@@ -134,6 +155,10 @@ async function setNiche(env, userId, raw, { quiet = false } = {}) {
   const fullError = (names) => new HttpError(409, quiet
     ? `${niche} just filled up. Pick another open niche.`
     : `${niche} is full: ${names.join(', ')} already work it, and ${CAP()} is the most one niche can have.`);
+  // a niche on hold (LEAD_AUTOFILL.niches in config.js) cannot be picked by anyone, owners included
+  if (niche && nicheHold(niche)) throw new HttpError(409, quiet
+    ? `${niche} is on hold for now. Pick another niche.`
+    : `${niche} is on hold: its listed phone numbers are often personal cells, so it waits until numbers are checked against the Do Not Call registry. Pick another niche. (To open it again, remove "hold" from that niche in LEAD_AUTOFILL in config.js.)`);
   if (niche) {
     const before = await nicheOf(env, userId);
     if (nicheKey(before) !== nicheKey(niche)) {
@@ -163,10 +188,14 @@ async function releasable(env, userId) {
 async function nicheChoices(env, userId) {
   const held = (await env.DB.prepare(`SELECT n.user_id, lower(trim(n.niche)) AS k FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1`).all()).results;
   const mine = nicheKey(await nicheOf(env, userId));
-  return LEAD_AUTOFILL.niches.map((n) => {
+  // recommended niches first, niches on hold last; inside each group the order of config.js
+  const order = (n) => (n.hold ? 2 : n.recommended ? 0 : 1);
+  return [...LEAD_AUTOFILL.niches].sort((a, b) => order(a) - order(b)).map((n) => {
     const k = nicheKey(n.name);
     const spotsLeft = Math.max(0, CAP() - held.filter((h) => h.k === k && h.user_id !== userId).length);
-    return k === mine ? { name: n.name, mine: true, open: false, spotsLeft } : { name: n.name, mine: false, open: spotsLeft > 0, spotsLeft };
+    const flags = { recommended: Boolean(n.recommended) && !n.hold, hold: Boolean(n.hold) };
+    if (n.hold) return { name: n.name, mine: k === mine, open: false, spotsLeft: 0, ...flags };
+    return k === mine ? { name: n.name, mine: true, open: false, spotsLeft, ...flags } : { name: n.name, mine: false, open: spotsLeft > 0, spotsLeft, ...flags };
   });
 }
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
@@ -179,16 +208,60 @@ function dayAt(v, msg) {
   return t;
 }
 
+// The first-week rule: whole days since a caller could start (approved, or the day the rule began if later).
+// Accounts approved before approved_at existed fall back to the day they signed up.
+export function idleDays(u, t = now()) {
+  const start = Math.max(u.approved_at || u.created_at || 0, CALLER_RULES.from);
+  return Math.max(0, Math.floor((t - start) / 86400e3));
+}
+const first = (name) => String(name || '').trim().split(/\s+/)[0] || 'there';
+// the email a caller gets when an owner approves the account
+export function approvedEmail(u, base) {
+  return `Hi ${first(u.name)},
+
+Good news: your caller account is approved. Sign in with the email and password you chose, pick your niche, and you are ready to start calling:
+
+${base}/team/
+
+What happens next:
+
+1. Kickoff call. One of us will set up a 20-minute call with you in the next two days: one practice call together, then your first real calls. Reply to this email with two times that work for you.
+2. Your first calls. Plan to make them in your first ${CALLER_RULES.firstCallDays} days. After that, leads that have not been called may go back to the pool for someone else.
+3. Tax form. We will ask you for an IRS Form W-9, the standard form for contractors (irs.gov/forms-pubs/about-form-w-9). Ask us how to send it. Please do not post it in a chat.
+
+Questions? Just reply to this email.
+
+${BRAND.division}
+${BRAND.company}`;
+}
+// the reminder an owner can send a caller who has not logged a call yet (Team page, asks first)
+export function firstCallsEmail(u, days, base) {
+  return `Hi ${first(u.name)},
+
+Your ${BRAND.division} caller account has been open for ${days} day${days === 1 ? '' : 's'} and no calls are logged yet. The first few calls are the hardest part, and we would like to help you through them.
+
+Reply to this email with two times that work this week, and one of us will get on a quick call with you: one practice run, then your first real calls together.
+
+Or jump in on your own: ${base}/team/
+
+If no calls are logged in your first ${CALLER_RULES.firstCallDays} days, your leads may go back to the pool and your account may be paused. If you need more time, or calling turns out not to be for you, just tell us. Either answer is fine.
+
+${BRAND.division}
+${BRAND.company}`;
+}
+
 export async function handleCc(req, env, ctx, deps = {}) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/cc/, '') || '/';
   const m = req.method;
-  if (path === '/login' && m === 'POST') { await ensureSchema(env); return login(req, env); }
+  if (path === '/login' && m === 'POST') { await ensureSchema(env); return login(req, env, ctx, { checkCode: signInCode, log: logActivity }); }
   if (path === '/forgot' && m === 'POST') { await ensureSchema(env); return forgot(req, env, ctx, logActivity); }
   if (path === '/reset' && m === 'POST') { await ensureSchema(env); return resetPassword(req, env, logActivity); }
   if (path === '/logout' && m === 'POST') return logout(req, env);
   if (path === '/signup' && m === 'POST') { await ensureSchema(env); return signup(req, env, ctx); }
   if (path === '/verify' && m === 'GET') { await ensureSchema(env); return verify(req, env); }
+  // the caller terms shown on Create account (public: anyone signing up reads them before they tick the box)
+  if (path === '/terms' && m === 'GET') return json({ ok: true, terms: CALLER_TERMS });
   if (path === '/google/callback' && m === 'GET') { await ensureSchema(env); return googleCallback(req, env, siteUrl(env, req)); }
 
   await ensureSchema(env);
@@ -200,6 +273,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
   const log = (action, target, detail) => logActivity(env, me.id, action, target, detail);
   // A temporary password must be changed before anything else works (the server enforces it, not just the page).
   if (me.must_change_pw && !(path === '/me' && m === 'GET') && !(path === '/password' && m === 'POST')) throw new HttpError(403, 'Change your temporary password first.', { mustChangePassword: true });
+  // Callers agree to the current caller terms (CALLER_TERMS in config.js) before anything else works. New
+  // callers tick the box when they create the account; anyone who joined before this version is asked once.
+  const needsTerms = me.role === 'caller' && (await env.DB.prepare('SELECT terms_version FROM users WHERE id = ?').bind(me.id).first('terms_version')) !== CALLER_TERMS.version;
+  if (needsTerms && !me.must_change_pw && !(path === '/me' && m === 'GET') && !(path === '/me/terms' && m === 'POST') && !(path === '/password' && m === 'POST')) throw new HttpError(403, 'Read and agree to the caller terms first.', { needTerms: true });
   const needAdmin = () => { if (!admin) throw new HttpError(403, 'Admins only.'); };
   let p;
   const at = (re) => (p = re.exec(path));
@@ -207,8 +284,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     const renewed = await renewSession(req, env, me);
     return json({
-      ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      // a caller whose niche was put on hold has no niche to work: the page asks them to pick another one
+      ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), needsTerms, ...(await myNiche(env, me)),
+        // owners: whether their own 2-step sign-in is on (the Password box shows it)
+        ...(me.role === 'admin' ? { twoStep: Boolean(await env.DB.prepare('SELECT totp_secret IS NOT NULL AS x FROM users WHERE id = ?').bind(me.id).first('x')) } : {}) }, emailConfigured: emailConfigured(env),
+      config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, minNoticeHours: MEETINGS.minNoticeHours, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(),
+        // the terms every caller agreed to (callers can read them again on the Compliance page; owners see what callers agree to)
+        callerTerms: CALLER_TERMS, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         // owners only: callers never mention a price, a plan or a deal (script.js)
         ...(admin && newYearDaysLeft() != null ? { newYear: { name: NEW_YEAR_RATE.name, endsLabel: NEW_YEAR_RATE.endsLabel, daysLeft: newYearDaysLeft(), plans: PACKAGES.filter((x) => NEW_YEAR_RATE.monthly[x.id] != null).map((x) => ({ name: x.name, rate: NEW_YEAR_RATE.monthly[x.id], full: x.monthly })) } } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
@@ -217,6 +299,16 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // client toolkit (owners only): src/cc/clients.js
   if (path === '/clients' || path.startsWith('/clients/')) { needAdmin(); return handleClients(req, env, me, path, deps, log); }
   if (path === '/password' && m === 'POST') { const r = await changePassword(req, env, me); await log('password_changed', me.name, null); return r; }
+  // an owner's own 2-step sign-in: see it, turn it on or off, make new recovery codes (twostep.js)
+  if (path === '/me/two-step' || path.startsWith('/me/two-step/')) return handleTwoStep(req, env, ctx, me, path, log);
+  if (path === '/me/terms' && m === 'POST') {
+    const b = await readJson(req);
+    if (b.agree !== true) throw new HttpError(400, 'Tick the box to agree to the caller terms.');
+    if (b.version !== CALLER_TERMS.version) throw new HttpError(409, 'The caller terms were just updated. Read them again, then tick the box.', { terms: CALLER_TERMS });
+    await env.DB.prepare('UPDATE users SET terms_version = ?, terms_at = ? WHERE id = ?').bind(CALLER_TERMS.version, now(), me.id).run();
+    await log('terms_accepted', me.name, `version ${CALLER_TERMS.version}`);
+    return json({ ok: true, version: CALLER_TERMS.version });
+  }
   if (path === '/game' && m === 'GET') {
     const t = now(); const { start, end } = dayBounds(t);
     const goal = (await env.DB.prepare('SELECT daily_goal FROM users WHERE id = ?').bind(me.id).first('daily_goal')) || CALLER_GOALS.dailyCalls;
@@ -224,6 +316,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, ...(await loadGame(env, me.id, { todayStart: start, todayEnd: end, streak: goalStreak(times, goal, t) })) });
   }
   if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, asCaller ? { ...me, role: 'caller' } : me)) });
+  // owners: visitors to the public site (our own count, src/traffic.js)
+  if (path === '/traffic' && m === 'GET') { needAdmin(); return json({ ok: true, on: TRAFFIC.on, ...(await trafficSummary(env, int(url.searchParams.get('days') || 30) || 30)) }); }
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
@@ -388,7 +482,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     await log('availability_saved', me.name, `${blocks.length} weekly time block${blocks.length === 1 ? '' : 's'}`);
     return json({ ok: true });
   }
-  // ?view=callers: owners see the times callers and the website can book (their saved hours, 48h notice)
+  // ?view=callers: owners see the times callers and the website can book (their saved hours, the minimum notice)
   if (path === '/slots' && m === 'GET') {
     const asOwner = admin && url.searchParams.get('view') !== 'callers';
     return json({ ok: true, timezone: MEETINGS.timezone, owner: asOwner, slots: await slots(env, { owner: asOwner }) });
@@ -640,10 +734,37 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
     needAdmin(); // callers see no list of the team
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, u.signup_source, n.niche,
-      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, u.signup_source, u.approved_at, u.deactivated_at, u.nudged_at, u.terms_version, u.terms_at, (u.totp_secret IS NOT NULL) AS two_step, n.niche,
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, (SELECT COUNT(*) FROM calls c WHERE c.user_id = u.id) AS calls, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
       FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? 'LEFT JOIN caller_commission cc ON cc.user_id = u.id' : ''} ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
-    return json({ ok: true, users: results });
+    // the first-week rule (CALLER_RULES): for each active caller with no calls, how many days since they could start
+    for (const u of results) u.idle_days = u.role === 'caller' && u.active && !u.calls ? idleDays(u) : null;
+    return json({ ok: true, users: results, rules: { firstCallDays: CALLER_RULES.firstCallDays }, termsVersion: CALLER_TERMS.version });
+  }
+  // owners: one file with the business records, to keep outside Cloudflare (src/cc/backup.js). No passwords,
+  // sessions or sign-in links are in it. Each download is written to the activity log.
+  if (path === '/backup' && m === 'GET') {
+    needAdmin();
+    const out = await buildBackup(env, me);
+    const rows = Object.values(out.backup.counts).reduce((a, b) => a + b, 0);
+    await log('backup_downloaded', null, `${Object.keys(out.backup.counts).length} tables, ${rows.toLocaleString('en-US')} rows`);
+    return json({ ok: true, ...out });
+  }
+  // owners: send one caller the "make your first calls" reminder (the first-week rule). Never sent on its own.
+  if (at(/^\/users\/(\d+)\/nudge$/) && m === 'POST') {
+    needAdmin();
+    const u = await env.DB.prepare("SELECT id, name, email, role, active, created_at, approved_at, nudged_at, (SELECT COUNT(*) FROM calls c WHERE c.user_id = users.id) AS calls FROM users WHERE id = ?").bind(int(p[1])).first();
+    if (!u) throw new HttpError(404, 'User not found.');
+    if (u.role !== 'caller' || !u.active) throw new HttpError(400, 'Reminders go to active callers only.');
+    if (u.calls) throw new HttpError(409, `${u.name} has already logged calls.`);
+    if (u.nudged_at && u.nudged_at > now() - 86400e3) throw new HttpError(409, `${u.name} was already sent a reminder in the last 24 hours.`);
+    if (!emailConfigured(env)) throw new HttpError(503, 'Email is not set up on the server, so the reminder cannot be sent.');
+    const days = idleDays(u);
+    const sent = await sendEmail(env, { to: u.email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: 'Ready for your first calls?', text: firstCallsEmail(u, days, siteUrl(env, req)) });
+    if (!sent.sent) throw new HttpError(502, `The reminder did not send: ${sent.error || 'unknown error'}`);
+    await env.DB.prepare('UPDATE users SET nudged_at = ? WHERE id = ?').bind(now(), u.id).run();
+    await log('caller_nudged', u.name, `no calls after ${days} day${days === 1 ? '' : 's'}`);
+    return json({ ok: true, message: `Reminder sent to ${u.name}.` });
   }
   if (path === '/users' && m === 'POST') {
     needAdmin();
@@ -685,6 +806,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
       // approve / deactivate: the admin must type the person's name to confirm
       if (str(b.confirmName, 100).trim().toLowerCase() !== String(target.name).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the name exactly as shown: ${target.name}`);
       sets.push('active = ?', 'deactivated_at = ?'); args.push(b.active ? 1 : 0, b.active ? null : now());
+      // the first-week rule counts from the newest approval (so someone paused and approved again starts fresh)
+      if (b.active) { sets.push('approved_at = ?', 'nudged_at = NULL'); args.push(now()); }
     }
     if (b.dailyGoal !== undefined) { const g = int(b.dailyGoal); if (!(g >= 1 && g <= 500)) throw new HttpError(400, 'Daily goal must be 1 to 500.'); sets.push('daily_goal = ?'); args.push(g); }
     let assigned;
@@ -705,7 +828,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (typeof b.active === 'boolean' && Boolean(target.active) !== b.active) await log(b.active ? 'account_approved' : 'account_deactivated', target.name, null);
     if (b.active === true && !target.active && target.email) {
       // tell the caller they can start
-      const hi = sendEmail(env, { to: target.email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `Your ${BRAND.division} caller account is ready`, text: `Hi ${String(target.name).split(' ')[0]},\n\nGood news: your caller account is approved. Sign in with the email and password you chose, pick your niche, and you are ready to start calling:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });
+      const hi = sendEmail(env, { to: target.email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `Your ${BRAND.division} caller account is ready`, text: approvedEmail(target, siteUrl(env, req)) });
       if (ctx?.waitUntil) ctx.waitUntil(hi); else await hi;
     }
     if (b.dailyGoal !== undefined) await log('goal_changed', target.name, `${int(b.dailyGoal)} calls a day`);
@@ -716,7 +839,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // Callers pick their own niche as soon as they are approved, from the open automatic-lead niches,
   // and can switch to any open one whenever they like. They never see who holds a taken niche.
   if (path === '/me/niches' && m === 'GET') {
-    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, cap: CAP() });
+    const mineNow = await nicheOf(env, me.id);
+    return json({ ok: true, niche: mineNow, held: Boolean(mineNow && nicheHold(mineNow)), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, cap: CAP() });
   }
   if (path === '/me/niche' && m === 'PUT') {
     const b = await readJson(req);
@@ -797,7 +921,10 @@ async function writeIfPossible(fn) {
 // One lead at a time, best first (see src/cc/queue.js). Skipped leads go back to the list.
 async function nextLead(env, me, admin, skip) {
   // an owner with a niche calls their own list like a caller; without one they can pick up unassigned leads
-  const ownList = !admin || Boolean(await nicheOf(env, me.id));
+  const mineNow = await nicheOf(env, me.id);
+  // a niche on hold is not called at all, even the businesses already on the list
+  if (mineNow && nicheHold(mineNow)) return { lead: null, message: `${mineNow} is on hold for now, so its businesses are not being called. Pick another niche on the Niche page and its leads show up here.` };
+  const ownList = !admin || Boolean(mineNow);
   await topUpIfPossible(env, me.id);
   if (skip) await writeIfPossible(() => env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run());
   const t = now();
@@ -861,7 +988,7 @@ export function talkingPoints(result) {
 }
 
 // owner: true gives Sam and Tristan every 30-minute slot, 24/7, no notice (MEETINGS.ownerBooking).
-// Everyone else (callers, the public website) gets the saved hours and the 48-hour notice.
+// Everyone else (callers, the public website) gets the saved hours and the minimum notice (MEETINGS.minNoticeHours).
 export async function slots(env, { owner = false } = {}) {
   if (owner) {
     const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;

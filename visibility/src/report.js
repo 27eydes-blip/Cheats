@@ -95,7 +95,7 @@ export function reportHtml(m, token, opts = {}) {
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
 <header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt=""></a>
-<div class="actions"><a class="btn" href="${pdfHref}" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
+<div class="actions"><a class="btn" href="${pdfHref}" download aria-label="Download PDF"><span><span class="btn-long">Download </span>PDF</span></a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   ${sample ? `<aside class="sample-note" aria-label="About this report"><p><strong>This is our own report.</strong> We ran our website, ${e(host)}, through the same free check our visitors get. Nothing here is edited: the score, the problems it found and the fix plan are exactly what the check produced.</p><a class="btn" href="/#check">Run my free check</a></aside>` : ''}
   <section class="r-cover">
