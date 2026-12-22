@@ -53,6 +53,12 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// the person check (off until its keys exist): only loaded once someone starts on a form
+let pc = null;
+const personCheck = () => (pc ||= import('./person-check.js'));
+for (const f of document.querySelectorAll('#audit-form, #book-form')) f.addEventListener('focusin', () => { personCheck().then((m) => m.start(f)).catch(() => {}); }, { once: true });
+const withToken = async (form, data) => { const personToken = await personCheck().then((m) => m.personToken(form)).catch(() => ''); return personToken ? { ...data, personToken } : data; };
+
 async function postJson(url, data) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
   let body = null;
@@ -111,7 +117,7 @@ if (form) {
     btn.disabled = true;
     status.className = 'form-status';
     status.textContent = 'Scanning your website. This takes about 30 seconds.';
-    const req = postJson('/api/audit', data);
+    const req = postJson('/api/audit', await withToken(form, data));
     let mod = null, ui = null;
     try { mod = await loadScan(); ui = mod.open({ url: data.url, name: data.name }); } catch { /* the plain status line still works */ }
     let res;
@@ -164,6 +170,7 @@ const promoEnds = Date.parse(($('[data-promo-ends]') || { dataset: {} }).dataset
 if (promoEnds && Date.now() >= promoEnds) {
   for (const x of document.querySelectorAll('[data-promo]')) x.remove();
   for (const x of document.querySelectorAll('[data-promo-was]')) x.removeAttribute('data-promo-was');
+  for (const x of document.querySelectorAll('[data-after-promo]')) x.hidden = false;
 }
 
 // ---------- plans on phones and tablets: one plan at a time, picked from three equal buttons ----------
@@ -296,7 +303,7 @@ if (bform) {
     btn.disabled = true;
     try {
       if (requestMode) {
-        const { body } = await postJson('/api/contact', { ...data, message: `Meeting request. Times that work: ${data.message}` });
+        const { body } = await postJson('/api/contact', await withToken(bform, { ...data, message: `Meeting request. Times that work: ${data.message}` }));
         if (body.errors) { showErrors('c', bform, body.errors); return; }
         if (!body.ok) { status.textContent = body.error; status.classList.add('error'); return; }
         bform.reset();
@@ -304,7 +311,7 @@ if (bform) {
         status.classList.add('ok');
         return;
       }
-      const { body } = await postJson('/api/book', { ...data, startsAt: chosen, timezone: tz });
+      const { body } = await postJson('/api/book', await withToken(bform, { ...data, startsAt: chosen, timezone: tz }));
       if (body.errors) { showErrors('c', bform, body.errors); return; }
       if (!body.ok) {
         status.textContent = body.error; status.classList.add('error');

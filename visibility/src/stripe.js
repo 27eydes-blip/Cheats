@@ -10,6 +10,7 @@
 //   STRIPE_WEBHOOK_SECRET, 5-minute window) and every event is handled once (stripe_events).
 // - invoice.paid: for links made with "Start billing" (deal_payments.billing = 'on_start') the checkout
 //   invoice is the setup fee (commission month 0) and each later paid invoice is the next month (1, 2, 3).
+//   A client who pays ahead (deal_terms.pay_months 3 or 12) covers that many months with each invoice.
 //   Older links (billing = 'auto') charged setup + month 1 together: first invoice = months 0 and 1. Only unpaid-by-client commission rows change.
 // - Agreement: every link requires the client to tick "I agree" to the Client Service Agreement (AGREEMENT in config);
 //   checkout.session.completed records terms_accepted_at, the version and the business legal name they typed.
@@ -74,8 +75,10 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
   if (existing) return existing;
   if (!terms || !(terms.monthly_cents > 0)) throw new HttpError(400, 'This deal has no monthly price, so it cannot be paid through Stripe. Mark payments by hand.');
   const opts = { fetchImpl };
+  // paying ahead: one charge covers payMonths months, at the discounted monthly price already in the terms
+  const ahead = terms.pay_months > 1 ? terms.pay_months : 1;
   const name = `${deal.package_name || 'Gleyde Marketing'} plan: ${deal.business}`.slice(0, 200);
-  const monthly = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.monthly_cents, recurring: { interval: 'month' }, product_data: { name }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-monthly` });
+  const monthly = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.monthly_cents * ahead, recurring: { interval: 'month', ...(ahead > 1 ? { interval_count: ahead } : {}) }, product_data: { name }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-monthly` });
   const items = [{ price: monthly.id, quantity: 1 }];
   if (terms.setup_cents > 0) {
     const setup = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.setup_cents, product_data: { name: `Setup fee: ${deal.business}`.slice(0, 200) }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-setup` });
@@ -87,7 +90,7 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
     metadata: { deal_id: deal.id, agreement_version: AGREEMENT.version },
     // the client must tick "I agree" to the Client Service Agreement before paying (it replaces a signature)
     consent_collection: { terms_of_service: 'required' },
-    custom_text: { terms_of_service_acceptance: { message: `I have read and agree to the Gleyde Marketing [Client Service Agreement](${agreementUrl}) (version ${AGREEMENT.version}), including the setup fee today and the monthly fee once setup is delivered.` } },
+    custom_text: { terms_of_service_acceptance: { message: `I have read and agree to the Gleyde Marketing [Client Service Agreement](${agreementUrl}) (version ${AGREEMENT.version}), including the setup fee today and ${ahead > 1 ? `${money(terms.monthly_cents * ahead)} for every ${ahead} months` : 'the monthly fee'} once setup is delivered.` } },
     custom_fields: { 0: { key: 'business_legal_name', label: { type: 'custom', custom: 'Business legal name' }, type: 'text' } },
     billing_address_collection: 'required',
     phone_number_collection: { enabled: true },
@@ -189,8 +192,11 @@ export async function handleStripeWebhook(req, env, ctx) {
       let months;
       if (mode === 'on_start') {
         // checkout invoice = setup fee only; every later invoice = the next month
-        const monthsPaid = await env.DB.prepare("SELECT COUNT(*) n FROM stripe_invoices WHERE deal_id = ? AND months != '0'").bind(dealId).first('n');
-        months = o.billing_reason === 'subscription_create' ? [0] : [monthsPaid + 1];
+        // (a client who pays ahead covers several months with one invoice)
+        const covered = (await env.DB.prepare('SELECT months FROM stripe_invoices WHERE deal_id = ?').bind(dealId).all()).results.flatMap((r) => String(r.months).split(',').map(Number));
+        const last = Math.max(0, ...covered);
+        const ahead = (await env.DB.prepare('SELECT pay_months FROM deal_terms WHERE deal_id = ?').bind(dealId).first('pay_months')) || 1;
+        months = o.billing_reason === 'subscription_create' ? [0] : Array.from({ length: ahead }, (_, i) => last + 1 + i);
       } else {
         // older links: the first paid invoice is the setup fee plus month 1; each later one is the next month
         const before = await env.DB.prepare('SELECT COUNT(*) n FROM stripe_invoices WHERE deal_id = ?').bind(dealId).first('n');
@@ -201,7 +207,7 @@ export async function handleStripeWebhook(req, env, ctx) {
       if (added.meta?.changes) {
         await env.DB.prepare(`UPDATE commissions SET client_paid_at = ? WHERE deal_id = ? AND client_paid_at IS NULL AND month IN (${months.map(() => '?').join(',')})`).bind(t, dealId, ...months).run();
         if (sub) await env.DB.prepare('UPDATE deal_payments SET subscription_id = COALESCE(subscription_id, ?) WHERE deal_id = ?').bind(sub, dealId).run();
-        const what = months.map((m) => (m === 0 ? 'setup fee' : `month ${m}`)).join(' + ');
+        const what = months.length > 2 ? `months ${months[0]} to ${months[months.length - 1]}` : months.map((m) => (m === 0 ? 'setup fee' : `month ${m}`)).join(' + ');
         const biz = await business(dealId);
         await logEvent(env, 'stripe_paid', biz, `$${(o.amount_paid / 100).toFixed(2)} (${what})`);
         alertLater(env, ctx, `💵 Payment received: **${money(o.amount_paid)}** ${what} from **${clean(biz)}**`);

@@ -11,8 +11,9 @@
 import { json, readJson, HttpError, str, isWriteLimit } from '../http.js';
 import { normPhone, fmtPhone, phoneQuery } from '../audit/extract.js';
 import { timezoneForState } from '../compliance.js';
-import { LEAD_AUTOFILL } from '../config.js';
+import { LEAD_AUTOFILL, REGISTRY } from '../config.js';
 import { completeLead } from './constants.js';
+import { TOLL_FREE, blockFromRegistry, freshAreas, registryBlocked } from './registry.js';
 
 const MAX_BATCH = 1000;
 const LIST_PAGE = 10000;
@@ -294,6 +295,10 @@ export async function topUp(env, userId = null) {
     WHERE u.active = 1 AND u.role IN ('caller', 'admin')${userId ? ' AND u.id = ?' : ''}`).bind(...(userId ? [userId] : [])).all()).results;
   let added = 0;
   const perCaller = {};
+  // While a Do Not Call registry list is current, only area codes that can be checked are handed out
+  // (and toll-free numbers, which are never someone's personal phone). See registry.js.
+  const fresh = callers.length ? await freshAreas(env) : [];
+  const areas = fresh.length && REGISTRY.onlyCheckedAreas ? [...fresh, ...TOLL_FREE] : null;
   for (const c of callers) {
     const niche = autofillNiche(c.niche);
     if (!niche || niche.hold) continue; // a niche on hold hands out nothing
@@ -308,9 +313,14 @@ export async function topUp(env, userId = null) {
     const picks = (await env.DB.prepare(`SELECT p.* FROM lead_pool p WHERE p.used_at IS NULL AND p.niche = ?
       AND trim(coalesce(p.website, '')) <> '' AND trim(coalesce(p.city, '')) <> '' AND length(trim(coalesce(p.state, ''))) = 2
       ${states ? `AND upper(trim(p.state)) IN (${marks(states)})` : ''}
+      ${areas ? `AND substr(p.phone_norm, 1, 3) IN (${marks(areas)})` : ''}
       AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone_norm = p.phone_norm)
       AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.phone_norm = p.phone_norm)
-      ORDER BY p.rank LIMIT ?`).bind(niche.name, ...(states || []), need * 3).all()).results;
+      ORDER BY p.rank LIMIT ?`).bind(niche.name, ...(states || []), ...(areas || []), need * 3).all()).results;
+    // on the national registry: never handed out, and on the do-not-call list from now on, so the query
+    // above skips it next time. Old lists still block what they know.
+    const listed = await registryBlocked(env, picks.map((p) => p.phone_norm));
+    if (listed.size) for (const part of chunks([...listed], 50)) await env.DB.batch(blockFromRegistry(env, part));
     // one business, one caller: the pool is phone-deduped, but a business can be listed twice with two
     // numbers, so the same name or website in the same city and niche counts as the same business too
     const seen = new Set();
@@ -323,6 +333,7 @@ export async function topUp(env, userId = null) {
     }
     const chosen = [], copies = [];
     for (const p of picks) {
+      if (listed.has(p.phone_norm)) continue;
       const keys = [`p:${p.phone_norm}`, `n:${sameName(p.business)}|${sameName(p.city)}`, ...(siteKey(p.website) ? [`w:${siteKey(p.website)}|${sameName(p.city)}`] : [])];
       if (keys.some((k) => seen.has(k))) { copies.push(p); continue; }
       keys.forEach((k) => seen.add(k));

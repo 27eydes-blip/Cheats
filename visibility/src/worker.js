@@ -13,7 +13,7 @@
 // Every response, static or not, leaves with the security headers from http.js.
 
 import { handleStripeWebhook } from './stripe.js';
-import { withSecurity, err, HttpError, isWriteLimit, WRITE_LIMIT_MESSAGE, sameOrigin, cacheControl } from './http.js';
+import { withSecurity, err, json, HttpError, isWriteLimit, WRITE_LIMIT_MESSAGE, sameOrigin, cacheControl } from './http.js';
 import { problemAlert } from './discord.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
@@ -26,6 +26,8 @@ import { handleSlots, handleBook } from './booking.js';
 import { handleManage, sendDueReminders } from './reminders.js';
 import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
 import { handleClientPortal } from './cc/client-portal.js';
+import { turnstileOn } from './turnstile.js';
+import { driveBackupIfDue } from './cc/drive-backup.js';
 import { countView, cleanTraffic } from './traffic.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
@@ -72,6 +74,8 @@ export async function route(req, env, ctx, deps) {
       try { db = (await env.DB.prepare('SELECT 1 AS one').first('one')) === 1; } catch { db = false; }
       return Response.json({ ok: db, db }, { status: db ? 200 : 503, headers: { 'cache-control': 'no-store' } });
     }
+    // does the page load the person check? (null = switched off, src/turnstile.js)
+    if (p === '/api/form-check' && req.method === 'GET') return json({ ok: true, siteKey: turnstileOn(env) ? env.TURNSTILE_SITE_KEY : null });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
     if (p === '/api/contact' && req.method === 'POST') return handleContact(req, env, ctx);
     if (p === '/api/slots' && req.method === 'GET') return handleSlots(req, env);
@@ -131,6 +135,8 @@ export async function endNewYearRate(req, env, url, path = '/', status = 200) {
   const rw = new HTMLRewriter()
     .on('[data-promo]', { element: (e) => e.remove() })
     .on('[data-promo-was]', { element: (e) => e.removeAttribute('data-promo-was') })
+    // what is offered from then on (paying ahead) shows only now
+    .on('[data-after-promo]', { element: (e) => e.removeAttribute('hidden') })
     .transform(new Response(plain.body, { status, headers }));
   return req.method === 'HEAD' ? new Response(null, { status, headers }) : rw;
 }
@@ -259,7 +265,7 @@ const worker = {
     const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/m/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p === '/tax' || p === '/tax/' || p.startsWith('/portal');
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
-    return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
+    return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:', turnstile: p === '/' && turnstileOn(env) });
   },
   // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool, and
   // delete the day-old visitor hashes. No report runs on a timer: reports (weekly numbers, client website
@@ -274,6 +280,9 @@ const worker = {
     }
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => { console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) })); return problemAlert(env, 'cron', { where: 'daily lead top-up', what: String((e && e.message) || e).slice(0, 140) }); }));
+    // once a week, a copy of the backup in the info@ Google Drive (off until an owner has allowed Drive)
+    ctx.waitUntil(driveBackupIfDue(env).then((r) => { if (r) console.log(JSON.stringify({ at: 'cron/driveBackup', rows: r.rows, bytes: r.bytes })); })
+      .catch((e) => { console.error(JSON.stringify({ at: 'cron/driveBackup', error: String(e?.message || e).slice(0, 300) })); return problemAlert(env, 'cron', { where: 'weekly backup copy', what: String(e?.message || e).slice(0, 140) }); }));
     // housekeeping for the visitor counts: yesterday's one-day visitor hashes are deleted (src/traffic.js)
     ctx.waitUntil(cleanTraffic(env).catch((e) => console.error(JSON.stringify({ at: 'cron/traffic', error: String(e && e.stack || e).slice(0, 300) }))));
   },

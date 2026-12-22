@@ -202,9 +202,9 @@ test('the daily cron tops up callers', async () => {
   const { env, sync } = await setup();
   await sync({ businesses: [biz(1, 'Plumbers'), biz(2, 'Plumbers')] });
   await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (3, 'plumbers')").run();
-  let job;
-  await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => { job = p; } });
-  await job;
+  const jobs = []; // the cron starts several jobs: wait for every one
+  await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => { jobs.push(p); } });
+  await Promise.all(jobs);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 3').first('n'), 2);
 });
 

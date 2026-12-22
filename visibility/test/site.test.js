@@ -97,11 +97,13 @@ test('gentle motion: light enough for an old laptop (opacity and transform only,
   }
 });
 
-test('every page script has no third-party URLs and never writes innerHTML', () => {
-  const src = ['app.js', 'fx.js', 'nav.js', 'scan.js', 'ticker.js', 'quality.js', 'vitals.js', 'gem/client.js', 'gem/worker.js', 'gem/core.js'].map((f) => [f, new URL(f, web)]);
+test('page scripts have no third-party URLs (except the switched-off person check) and never write innerHTML', () => {
+  const src = ['app.js', 'fx.js', 'nav.js', 'scan.js', 'ticker.js', 'quality.js', 'vitals.js', 'person-check.js', 'gem/client.js', 'gem/worker.js', 'gem/core.js'].map((f) => [f, new URL(f, web)]);
   const built = readdirSync(new URL('build/', pub)).filter((x) => x.endsWith('.js') && !x.startsWith('gem-worker')).map((f) => [f, new URL(`build/${f}`, pub)]);
   for (const [f, url] of [...src, ...built]) {
-    const js = readFileSync(url, 'utf8');
+    let js = readFileSync(url, 'utf8');
+    // the one exception: Cloudflare Turnstile, which loads only when its keys are set (src/turnstile.js)
+    if (/^person-check[.-]/.test(f)) js = js.replace('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', '');
     assert.doesNotMatch(js, /https?:\/\/(?!www\.w3\.org)[a-z0-9-]+\.[a-z]/i, `${f} references an outside URL`);
     assert.doesNotMatch(js, /\.innerHTML\s*=/, `${f} writes innerHTML`);
   }
@@ -409,7 +411,7 @@ test('the privacy notice says what the site really does (Dec 21 2026 gaps review
   const { TRAFFIC, REMINDERS } = await import('../src/config.js');
   const page = readFileSync(new URL('privacy/index.html', pub), 'utf8');
   const text = page.slice(page.indexOf('<main'), page.indexOf('</main>')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  assert.match(text, /Last updated December 21, 2026/);
+  assert.match(text, /Last updated December 22, 2026/);
   // every way the site takes in information has its own part
   for (const h of ['The free AI Visibility Check', 'Booking a meeting', 'The contact form', 'Calls and emails to businesses', 'Clients', 'People who work with us',
     'Counting visits', 'Cookies and your browser', 'What we do not do', 'Services we use', 'How long we keep it', 'Seeing or deleting your information, and calls'])

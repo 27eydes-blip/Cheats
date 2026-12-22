@@ -288,6 +288,12 @@ details.panel[open] > summary { margin-bottom: .9rem; }
 .chip { min-height: 2.25rem; padding: .35rem .85rem; font: 500 .86rem/1.2 var(--sans); white-space: nowrap; transition: background-color .16s, border-color .16s, color .16s; }
 .chip:hover { border-color: var(--blue-l); background: var(--ice); }
 .pill { font-size: .8rem; line-height: 1.5; white-space: nowrap; }
+/* a long status (the accepted agreement on Payouts) wraps, so the page fits a phone */
+.pill.long { white-space: normal; display: inline-block; }
+/* After the meeting (Calendar, owners): the written follow-up note */
+.followup { border-top: 1px solid var(--line, rgba(31, 45, 68, .14)); padding: .7rem 0; }
+.followup summary { cursor: pointer; line-height: 1.7; }
+.followup .pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ice); border-radius: 6px; padding: .8rem 1rem; }
 .why-lead .pill { background: var(--ice); color: var(--ivory-2); font-weight: 500; white-space: normal; }
 label { font-size: .9rem; color: var(--ivory-2); }
 .check { color: var(--ivory); font-size: .95rem; }

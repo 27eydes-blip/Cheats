@@ -9,6 +9,8 @@ export async function ensureCommissionSchema(env) {
   const db = env.DB;
   await db.prepare('CREATE TABLE IF NOT EXISTS caller_commission (user_id INTEGER PRIMARY KEY, setup_pct REAL NOT NULL, monthly_pct REAL NOT NULL, months INTEGER NOT NULL, updated_by INTEGER, updated_at INTEGER NOT NULL)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS deal_terms (deal_id INTEGER PRIMARY KEY, setup_cents INTEGER NOT NULL, monthly_cents INTEGER NOT NULL)').run();
+  // migration 0034: how many months each charge covers (paying ahead)
+  try { await db.prepare('ALTER TABLE deal_terms ADD COLUMN pay_months INTEGER NOT NULL DEFAULT 1').run(); } catch { /* already there */ }
   await db.prepare('CREATE TABLE IF NOT EXISTS commissions (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_id INTEGER NOT NULL, user_id INTEGER NOT NULL, month INTEGER NOT NULL, pct REAL NOT NULL, base_cents INTEGER NOT NULL, amount_cents INTEGER NOT NULL, client_paid_at INTEGER, paid_at INTEGER, created_at INTEGER NOT NULL)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS commissions_user ON commissions(user_id)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS commissions_deal ON commissions(deal_id)').run();

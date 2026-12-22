@@ -63,9 +63,11 @@ const ASSETS = {
   },
 };
 
-export async function start(port = 8790, extraEnv = {}) {
+// outside(url, init): answers a request to an outside service (Stripe, Google) before the fixture websites do
+export async function start(port = 8790, extraEnv = {}, outside = null) {
   const env = { DB: makeD1(), ASSETS, SITE_URL: `http://127.0.0.1:${port}`, ...extraEnv };
   const net = fakeInternet();
+  if (outside) { const sites = net.fetch; net.fetch = async (u, init) => (await outside(u, init)) || sites(u, init); }
   const ctx = { waitUntil: (p) => p.catch(() => {}) };
   const server = createServer(async (nreq, nres) => {
     const chunks = [];

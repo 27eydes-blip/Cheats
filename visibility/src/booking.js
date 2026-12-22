@@ -2,6 +2,7 @@
 // Open times are the same ones callers see in the Command Center (the presenters' weekly hours,
 // minus booked meetings). A booking is always saved in D1 first; emails are a bonus on top.
 
+import { checkPerson } from './turnstile.js';
 import { readJson, json, enforce, enforceSiteWide, looksLikeLink, randomToken, str, EMAIL_RE, HttpError } from './http.js';
 import { normPhone, fmtPhone } from './audit/extract.js';
 import { sendEmail, emailConfigured } from './email.js';
@@ -37,6 +38,7 @@ export async function handleBook(req, env, ctx) {
   const start = Number(b.startsAt);
   if (!Number.isInteger(start)) errors.slot = 'Pick a time.';
   if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
+  await checkPerson(req, env, b.personToken);
   await enforce(env, req, 'book', [[LIMITS.bookingsPerIpPerHour, 3600]]);
   await enforceSiteWide(env, 'book', LIMITS.websiteBookingsPerDay, 86400, 'Online booking is busy right now. Please email us and we will set up a time.');
 

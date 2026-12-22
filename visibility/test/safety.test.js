@@ -40,7 +40,8 @@ test('backup: owners download the business records; no passwords, sessions or le
   });
 
   // before any download, the owners' Home says one is due; a caller's Home says nothing about it
-  const before = (await get('sam', '/api/cc/home')).body.actions.backup;
+  const { drive, ...before } = (await get('sam', '/api/cc/home')).body.actions.backup;
+  assert.equal(drive.allowed, false);
   assert.deepEqual(before, { lastAt: null, due: true, everyDays: BACKUP.remindAfterDays });
   assert.ok(!/backup/i.test(JSON.stringify((await get('alex', '/api/cc/home')).body)));
 

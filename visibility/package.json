@@ -10,7 +10,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply visibility-db --remote",
     "create-user": "node scripts/create-user.mjs",
     "test": "node --test --no-warnings \"test/*.test.js\"",
-    "e2e": "node --no-warnings tests/e2e.mjs",
+    "e2e": "node --no-warnings tests/e2e.mjs && node --no-warnings tests/e2e-client1.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

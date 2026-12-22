@@ -192,8 +192,9 @@ test('no automatic re-check: the daily cron only tops up callers (and deletes da
   const env = { DB: makeD1(), SITE_URL: BASE };
   const jobs = [];
   await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => jobs.push(p) });
-  // two jobs: the caller top-up, and the visitor-count housekeeping (src/traffic.js). No report, no re-check, no email.
-  assert.equal(jobs.length, 2);
+  // three jobs: the caller top-up, the weekly backup copy (off until an owner allows Google Drive), and the
+  // visitor-count housekeeping (src/traffic.js). No report, no re-check, no email.
+  assert.equal(jobs.length, 3);
   await Promise.all(jobs);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM client_rechecks').first('n'), 0, 'the cron re-checked nothing');
   const { api, id } = await setup();

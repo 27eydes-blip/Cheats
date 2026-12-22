@@ -34,6 +34,8 @@ async function viewList(view) {
   put(view, el('div', { class: 'row' }, el('h1', { class: 'grow m-0', text: 'Clients' }), el('button', { class: 'btn', type: 'button', id: 'add-client', text: 'Add client', onclick: () => clientDialog(null, (id) => { location.hash = `#/clients/${id}`; }) })),
     el('p', { class: 'small muted', text: 'Paying clients and their monthly work: AI answers, website checks, listings, review requests and the monthly report. Only Sam and Tristan see this. Everything here is free to run.' }),
     !d.emailConfigured ? el('p', { class: 'form-status error', text: 'Email is not set up on the server, so review requests and reports cannot be emailed yet.' }) : null,
+    (d.signed || []).map((x) => el('div', { class: 'panel mt-1 signed-client' }, el('p', { class: 'm-0' }, el('b', { text: `${x.business} paid the setup fee.` }), ' Send the welcome email with the onboarding form, then add them here. What we know from their lead is filled in for you to check.'),
+      el('div', { class: 'row mt-1' }, el('button', { class: 'btn small', type: 'button', text: `Add ${x.business}`, onclick: () => clientDialog(null, (id) => { location.hash = `#/clients/${id}`; }, x) })))),
     active.length ? table(active) : el('div', { class: 'panel mt-1' }, el('p', { class: 'm-0', text: 'No clients yet. Press Add client when a business signs up. If they ran the free check before, it becomes their "before" score automatically.' })),
     paused.length ? [el('h2', { text: `Paused (${paused.length})` }), table(paused)] : null);
 }
@@ -44,9 +46,10 @@ function field(id, label, input, hint) {
   input.id = id;
   return el('div', { class: 'field' }, el('label', { for: id, text: label }), input, hint ? el('p', { class: 'small muted m-0', text: hint }) : null);
 }
-function clientDialog(c, done) {
+// c: a client to edit, or null to add one; pre: what the site already knows about a new one (its lead)
+function clientDialog(c, done, pre = null) {
   const { el, api, openDialog, closeDialog, status } = H;
-  const v = (k) => (c && c[k] != null ? String(c[k]) : '');
+  const v = (k) => ((c || pre) && (c || pre)[k] != null ? String((c || pre)[k]) : '');
   const inp = (k, attrs = {}) => el('input', { value: v(k), ...attrs });
   const f = {
     business: inp('business', { required: true, maxlength: '120', autocomplete: 'off' }), website: inp('website', { placeholder: 'acmeplumbing.com', autocomplete: 'off' }),

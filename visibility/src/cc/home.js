@@ -3,6 +3,10 @@
 
 import { BACKUP, lastBackupAt } from './backup.js';
 import { CALLER_GOALS, CALLER_RULES, MEETINGS, PACKAGES } from '../config.js';
+import { driveBackupState } from './drive-backup.js';
+import { signedNotAdded } from './clients.js';
+import { followUps } from './followups.js';
+import { registryDue } from './registry.js';
 import { ratesFor, ratesText, ensureCommissionSchema } from './commission.js';
 import { ensureStripeSchema } from '../stripe.js';
 import { localDate, zonedToUtc } from './calendar.js';
@@ -139,7 +143,9 @@ export async function homeData(env, me, now = Date.now()) {
   const wrong = (await env.DB.prepare("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN outcome = 'wrong_number' THEN 1 ELSE 0 END), 0) w FROM calls").first()) || { n: 0, w: 0 };
   const wrongPct = wrong.n ? Math.round((100 * wrong.w) / wrong.n) : 0;
   // the newest backup an owner downloaded (Owner > Overview), for the "keep a copy outside Cloudflare" reminder
-  const lastBackup = await lastBackupAt(env);
+  const lastBackup = await lastBackupAt(env), drive = await driveBackupState(env);
+  // calls nobody marked, and follow-up notes due today
+  const after = await followUps(env, { now });
   // this owner's own 2-step sign-in (twostep.js): a reminder on their Home until it is on
   const twoStepOn = Boolean(await env.DB.prepare('SELECT totp_secret IS NOT NULL AS x FROM users WHERE id = ?').bind(me.id).first('x'));
   return {
@@ -161,8 +167,12 @@ export async function homeData(env, me, now = Date.now()) {
       payoutsOwed: { count: owed?.n || 0, cents: owed?.cents || 0 },
       noCallsYet, noHours,
       wrongNumbers: { calls: wrong.n, wrong: wrong.w, pct: wrongPct, warn: wrong.n >= CALLER_RULES.wrongNumbers.minCalls && wrongPct >= CALLER_RULES.wrongNumbers.warnPct },
-      backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - BACKUP.remindAfterDays * 86400e3, everyDays: BACKUP.remindAfterDays },
+      backup: { lastAt: lastBackup || null, due: !lastBackup || lastBackup < now - BACKUP.remindAfterDays * 86400e3, everyDays: BACKUP.remindAfterDays, drive },
       twoStepOff: !twoStepOn,
+      registry: await registryDue(env, now),
+      signedNotAdded: (await signedNotAdded(env)).map((x) => ({ dealId: x.dealId, business: x.business })),
+      unmarkedMeetings: after.unmarked,
+      followUpsDue: after.notes.filter((x) => x.due).map((x) => ({ id: x.id, business: x.business, n: x.n, of: x.of, label: x.label })),
     },
     upcoming: upcoming(false),
     team,
