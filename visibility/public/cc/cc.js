@@ -17,9 +17,10 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-import { viewClients } from './clients.js?v=2026122103';
+import { viewClients } from './clients.js?v=2026122201';
 import { viewTax } from './tax.js?v=2026121903';
 import { viewFuture } from './future.js?v=2026121904';
+import { registryPanel } from './registry.js?v=2026122201';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
@@ -753,7 +754,12 @@ async function viewHome(view) {
     ...(a.noCallsYet || []).map((u) => ({ text: `${u.name} has made no calls in ${plural(u.days, 'day')}. Send a reminder or deactivate the account.`, href: '#/team' })),
     ...(a.noHours || []).map((u) => ({ text: `${u.name} has not saved meeting hours, so the calendar offers times without checking with them.`, href: '#/meetings' })),
     a.wrongNumbers?.warn ? { text: `${a.wrongNumbers.wrong} of ${a.wrongNumbers.calls} calls (${a.wrongNumbers.pct}%) reached a wrong number. The lead list needs a phone check.`, href: '#/teamstats' } : null,
-    a.backup?.due ? { text: a.backup.lastAt ? `The last backup was downloaded ${fmtTime(a.backup.lastAt)}. Download a new one this week.` : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/owner', jump: 'backup-card' } : null,
+    ...(a.signedNotAdded || []).map((x) => ({ text: `${x.business} paid the setup fee. Send the welcome email and add them to Clients.`, href: '#/clients' })),
+    ...(a.unmarkedMeetings || []).map((x) => ({ text: `${x.business}, ${fmtTime(x.startsAt)}: mark the meeting held, no-show or canceled.`, href: '#/meetings' })),
+    ...(a.followUpsDue || []).map((x) => ({ text: `Send ${x.business} ${x.label} (note ${x.n} of ${x.of} after the meeting).`, href: '#/meetings' })),
+    a.registry?.due ? { text: !a.registry.loaded ? 'Numbers are not checked against the Do Not Call registry yet. Load the free list for five area codes.'
+      : a.registry.expired ? 'A Do Not Call registry list is more than 31 days old. Load a new one.' : `Load a new Do Not Call registry list by ${shortDay(a.registry.goodUntil)}.`, href: '#/dnc' } : null,
+    a.backup?.due ? { text: a.backup.lastAt ? (a.backup.drive?.failed ? `The weekly backup copy to Google Drive did not work: ${a.backup.drive.failed.why}` : `The newest backup outside Cloudflare is from ${fmtTime(a.backup.lastAt)}. Download a new one this week.`) : 'No backup has been downloaded yet. Keep a copy outside Cloudflare.', href: '#/owner', jump: 'backup-card' } : null,
     // about this owner's own account only; the line opens the Password box, where it is turned on
     a.twoStepOff ? { text: '2-step sign-in is off for your account. Turn it on under Password (about two minutes).', href: '#/owner', open: () => openPassword(true) } : null,
   ].filter(Boolean);
@@ -789,21 +795,35 @@ function downloadFile(name, text, type) {
 }
 function backupCard(b) {
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const when = el('p', { class: 'm-0', id: 'backup-last', text: b?.lastAt ? `Last downloaded ${fmtTime(b.lastAt)}.` : 'No backup has been downloaded yet.' });
+  const d = b?.drive || {};
+  const when = el('p', { class: 'm-0', id: 'backup-last', text: b?.lastAt ? `Newest copy outside Cloudflare: ${fmtTime(b.lastAt)}.` : 'No backup has been downloaded yet.' });
   const btn = el('button', { class: 'btn small', type: 'button', id: 'backup-go', text: 'Download backup', onclick: async () => {
     btn.disabled = true; status(st, 'Making the file…');
     try {
-      const d = await api('GET', '/backup');
-      downloadFile(d.filename, JSON.stringify(d.backup, null, 1), 'application/json');
-      const rows = Object.values(d.backup.counts).reduce((x, y) => x + y, 0);
-      when.textContent = 'Last downloaded just now.';
-      status(st, `Saved ${d.filename} (${rows.toLocaleString('en-US')} rows). Move it somewhere private outside Cloudflare, such as the company Google Drive.`);
+      const r = await api('GET', '/backup');
+      downloadFile(r.filename, JSON.stringify(r.backup, null, 1), 'application/json');
+      const rows = Object.values(r.backup.counts).reduce((x, y) => x + y, 0);
+      when.textContent = 'Newest copy outside Cloudflare: just now.';
+      status(st, `Saved ${r.filename} (${rows.toLocaleString('en-US')} rows). Move it somewhere private outside Cloudflare, such as the company Google Drive.`);
     } catch (e) { status(st, e.message, false); }
     btn.disabled = false;
   } });
+  const toDrive = d.allowed ? el('button', { class: 'btn small ghost', type: 'button', id: 'backup-drive', text: 'Save to Google Drive now', onclick: askFirst({ title: 'Save a copy to Google Drive?', text: `It goes into the folder "${d.folder}" in the Drive of ${d.account}.`, yes: 'Save copy' }, async () => {
+    toDrive.disabled = true; status(st, 'Saving to Google Drive…');
+    try {
+      const r = await api('POST', '/backup/drive', {});
+      when.textContent = 'Newest copy outside Cloudflare: just now.';
+      status(st, `Saved ${r.name} to Google Drive (${r.rows.toLocaleString('en-US')} rows).`);
+    } catch (e) { status(st, e.message, false); }
+    toDrive.disabled = false;
+  }) }) : null;
+  const driveLine = d.allowed
+    ? (d.failed ? `The last try to save to Google Drive did not work (${fmtTime(d.failed.at)}): ${d.failed.why}` : `A copy goes to the Google Drive of ${d.account} by itself every ${d.everyDays} days, in the folder "${d.folder}". The newest ${d.keep} are kept.${d.lastAt ? ` Last one: ${fmtTime(d.lastAt)}.` : ' The first one is made within a day.'}`)
+    : `To have a copy saved to the company Google Drive every week, open the Calendar page, press ${d.connected ? 'Reconnect' : 'Connect Google'} and allow Google Drive.`;
   return el('section', { class: 'home-card backup-card', id: 'backup-card' }, el('h2', { text: 'Backup' }), when,
-    el('p', { class: 'small muted m-0 mt-1', text: `One file with the business records: leads, calls, notes, meetings, clients, money, taxes and the team list. Passwords and sign-in links are never in it, and neither is the pool of businesses not handed out yet. It holds names, emails and phone numbers, so keep it private. Download one every ${b?.everyDays || 7} days.` }),
-    el('div', { class: 'row mt-1' }, btn), st);
+    el('p', { class: 'small m-0 mt-1', id: 'backup-drive-line', text: driveLine }),
+    el('p', { class: 'small muted m-0 mt-1', text: `One file with the business records: leads, calls, notes, meetings, clients, money, taxes and the team list. Passwords and sign-in links are never in it, and neither is the pool of businesses not handed out yet. It holds names, emails and phone numbers, so keep it private.${d.allowed ? '' : ` Download one every ${b?.everyDays || 7} days.`}` }),
+    el('div', { class: 'row mt-1' }, btn, toDrive), st);
 }
 
 // Owners: visitors to the public site, from our own count (src/traffic.js on the server: no cookies, known
@@ -1291,6 +1311,24 @@ async function leadDialog(id, reload) {
 // ---------- calendar ----------
 // Month view: each day shows the meetings this person can see (callers: only their own, the server
 // filters) and the open times callers and the website can book. Tap a day for its meetings and times.
+// Owners: the notes to send after a held meeting that did not close (src/cc/followups.js). The site writes the
+// note; the owner sends it from their own email and presses "Mark sent".
+async function followUpPanel(reload) {
+  const { notes } = await api('GET', '/followups');
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const save = (x, body) => async () => { try { await api('POST', `/meetings/${x.id}/followup`, body); reload(); } catch (e) { status(st, e.message, false); } };
+  return el('div', { class: 'panel', id: 'followups' }, el('h2', { class: 'mt-0', text: 'After the meeting' }),
+    el('p', { class: 'small muted', text: 'Three notes for a prospect who has not decided: the recap the same day, one useful finding four days later, and a last check-in after ten days. Fill in the [brackets] and send it from your own email. Nothing is sent from here.' }),
+    notes.length ? notes.map((x) => el('details', { class: 'followup', open: x.due }, el('summary', {}, el('b', { text: x.business }), ` · note ${x.n} of ${x.of}, ${x.label} · `, el('span', { class: `pill ${x.due ? 'maybe' : 'ok'}`, text: x.due ? 'Due now' : `Due ${shortDay(x.dueAt)}` })),
+      el('p', { class: 'small' }, el('b', { text: 'Subject: ' }), x.subject), el('p', { class: 'small pre', text: x.text }),
+      el('div', { class: 'row' },
+        x.email ? el('a', { class: 'btn small', href: `mailto:${encodeURIComponent(x.email)}?cc=${encodeURIComponent(CFG.contactEmail)}&subject=${encodeURIComponent(x.subject)}&body=${encodeURIComponent(x.text)}`, text: 'Open in email' }) : null,
+        el('button', { class: 'btn small ghost', type: 'button', text: 'Copy note', onclick: async () => { try { await navigator.clipboard.writeText(x.text); status(st, 'Note copied.'); } catch { status(st, 'Your browser did not allow copying. Select the text instead.', false); } } }),
+        el('button', { class: 'btn small ghost', type: 'button', text: 'Mark sent', onclick: askFirst({ title: 'Mark this note sent?', text: `Note ${x.n} of ${x.of} to ${x.business}. Do this once you have sent it.`, yes: 'Mark sent' }, save(x, { action: 'sent', n: x.n })) }),
+        el('button', { class: 'btn small ghost', type: 'button', text: 'Stop', onclick: askFirst({ title: 'Stop the follow-up?', text: `${x.business} comes off this list. Use this when they said no or asked for no more emails.`, yes: 'Stop', danger: true }, save(x, { action: 'stop' })) }))))
+      : el('p', { class: 'muted m-0', text: 'Nobody to follow up with right now.' }), st);
+}
+
 async function viewCalendar(view, keep = {}) {
   const [{ meetings }, { slots }] = await Promise.all([api('GET', mine(`/meetings?from=${Date.now() - 14 * 86400e3}`)), api('GET', '/slots?view=callers')]);
   const tz = TZ();
@@ -1399,6 +1437,7 @@ async function viewCalendar(view, keep = {}) {
       el('div', { class: 'panel mc-cal' }, el('div', { class: 'mc-head' }, prev, monthLabel, next), grid,
         el('p', { class: 'mc-legend small muted' }, el('span', { class: 'mc-badge', 'aria-hidden': 'true', text: '1' }), ' meetings', el('span', { class: 'mc-key-open', 'aria-hidden': 'true' }), ' has open times')),
       detail),
+    ownerView() ? await followUpPanel(() => viewCalendar(view, { day: selected })) : null,
     ownerView() ? await googlePanel() : null,
     ownerView() ? await availabilityEditor() : null,
     el('h2', { text: ownerView() ? 'Every meeting' : 'All your meetings' }), list);
@@ -1413,6 +1452,7 @@ const GOOGLE_RESULT = {
   cancelled: ['Google sign-in was cancelled. Nothing changed.', false],
   failed: ['Google did not give the site access. Press Connect again; if it repeats, check the Google Cloud setup.', false],
   notsetup: ['Google is not set up on the site yet.', false],
+  nocalendar: ['Google was not allowed to use the calendar, so nothing changed. Press Connect again and tick both boxes.', false],
 };
 async function googlePanel() {
   let g;
@@ -1431,7 +1471,7 @@ async function googlePanel() {
     try { await api('DELETE', '/google'); route(); } catch (e) { status(st, e.message, false); }
   }) }) : null;
   const text = !g.configured ? 'Not set up yet. Until it is, every meeting uses the shared Google Meet room, and businesses knock to be let in.'
-    : g.connected ? `Connected as ${g.email}. Each new meeting gets its own Google Meet on that calendar: the business, Tristan and Sam are invited and go straight in; anyone else knocks.`
+    : g.connected ? `Connected as ${g.email}. Each new meeting gets its own Google Meet on that calendar: the business, Tristan and Sam are invited and go straight in; anyone else knocks.${g.drive ? ' The weekly backup copy goes to the same Google Drive.' : ' To also save a weekly backup copy to that Google Drive, press Reconnect and allow Google Drive. The site can only see files it made itself.'}`
       : `Ready to connect. Press Connect Google and sign in as ${g.host}. Until then, meetings use the shared room.`;
   return el('div', { class: 'panel' }, el('h2', { text: 'Google Meet for booked meetings' }), el('p', { class: 'small', text }),
     g.configured ? el('div', { class: 'row' }, connect, off) : null, st);
@@ -1471,12 +1511,24 @@ function dealForm(m) {
   const setup = el('input', { id: 'dl-setup', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
   const monthly = el('input', { id: 'dl-monthly', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
   const rateNote = el('p', { class: 'muted', id: 'dl-rate', hidden: true });
+  // from February 1: 10% off for paying 3 or 12 months at a time (PAY_AHEAD in config.js)
+  const ahead = CFG.payAhead ? el('select', { id: 'dl-ahead' }, el('option', { value: '1', text: 'Every month' }), CFG.payAhead.months.map((n) => el('option', { value: String(n), text: `${n} months at a time, ${CFG.payAhead.pct}% off` }))) : null;
+  const aheadNote = el('p', { class: 'muted', id: 'dl-ahead-note', hidden: true });
+  const showAhead = () => {
+    const n = ahead ? Number(ahead.value) : 1, full = Math.round(Number(monthly.value) * 100);
+    aheadNote.hidden = !(n > 1 && full > 0);
+    if (aheadNote.hidden) return;
+    const each = Math.round((full * (100 - CFG.payAhead.pct)) / 100);
+    aheadNote.textContent = `${money(each)} a month after the discount, so ${money(each * n)} every ${n} months. Leave the full price in the box: the discount is taken off when you save.`;
+  };
+  if (ahead) { ahead.addEventListener('change', showAhead); monthly.addEventListener('input', showAhead); }
   pkg.addEventListener('change', () => {
     const p = pkgs.find((x) => x.id === pkg.value);
     if (p) { setup.value = String(p.setup); monthly.value = String(p.monthly); }
     // New Year rate: the lower monthly price is filled in; the full price is shown so it can be typed instead
     rateNote.hidden = !(p && p.rate);
     if (p && p.rate) rateNote.textContent = `${p.rate} filled in ($${p.monthly.toLocaleString('en-US')}/mo, kept as long as they stay). Full price is $${p.fullMonthly.toLocaleString('en-US')}/mo.`;
+    showAhead();
   });
   const st = el('p', { class: 'form-status', role: 'status' });
   const submit = el('button', { class: 'btn', type: 'submit', id: 'dl-go', text: 'Record deal' });
@@ -1485,7 +1537,7 @@ function dealForm(m) {
     if (submit.disabled) return;
     submit.disabled = true; submit.textContent = 'Recording...';
     try {
-      const r = await api('POST', '/deals', { leadId: m.lead_id, meetingId: m.id, package: pkg.value, setup: setup.value, monthly: monthly.value });
+      const r = await api('POST', '/deals', { leadId: m.lead_id, meetingId: m.id, package: pkg.value, setup: setup.value, monthly: monthly.value, ...(ahead ? { payMonths: Number(ahead.value) } : {}) });
       const msg = r.commissions.length ? `Deal recorded. ${r.caller}'s commission (${rateText(r.rates)}): ${r.commissions.map((c) => `${c.label} ${money(c.amountCents)}`).join(', ')}. See Payouts.` : 'Deal recorded. No caller commission (no caller booked this meeting).';
       // the form closes and a confirmation pops up, so nobody presses twice
       openDialog('Deal recorded', el('div', { id: 'deal-done' }, el('p', { text: `${m.business}: ${msg}` }),
@@ -1495,7 +1547,8 @@ function dealForm(m) {
   } }, el('div', { class: 'grid-2' },
     el('div', { class: 'field' }, el('label', { for: 'dl-pkg', text: 'Package' }), pkg),
     el('div', { class: 'field' }, el('label', { for: 'dl-setup', text: 'Setup fee (USD)' }), setup),
-    el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly)), rateNote,
+    el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly),
+    ahead ? el('div', { class: 'field' }, el('label', { for: 'dl-ahead', text: 'How they pay' }), ahead) : null), rateNote, aheadNote,
   el('p', { class: 'small muted', text: `The caller commission goes to ${m.booked_by_name || 'the person who booked the meeting'}.` }),
   el('div', { class: 'actions start mt-1' }, submit), st);
 }
@@ -1564,6 +1617,7 @@ async function viewLeaderboard(view, weeksAgo = 0) {
 // ---------- compliance ----------
 async function viewCompliance(view) {
   const { numbers } = await api('GET', mine('/dnc'));
+  const registry = ownerView() ? await registryPanel({ el, put, api, status, shortDay, todayInput, ask, askFirst }) : null;
   const phone = el('input', { id: 'dnc-phone', type: 'tel', class: 'inline' });
   const reason = el('input', { id: 'dnc-reason', class: 'inline grow', maxlength: '200' });
   const st = el('p', { class: 'form-status', role: 'status' });
@@ -1587,10 +1641,11 @@ async function viewCompliance(view) {
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: 'Where' }), el('th', { scope: 'col', text: 'Allowed local time' }))),
       el('tbody', {}, el('tr', {}, el('td', { text: 'All other states (federal)' }), el('td', { text: `${h(ch.default.start)} to ${h(ch.default.end)}` })),
         Object.entries(ch.states).map(([s, r]) => el('tr', {}, el('td', { text: s }), el('td', { text: `${h(r.start)} to ${h(r.end)}${r.sundayStart ? `, Sundays from ${h(r.sundayStart)}` : ''}` })))))),
+    registry,
     el('div', { class: 'panel' }, el('h2', { text: 'Internal do-not-call list' }),
       el('form', { class: 'row', onsubmit: async (e) => { e.preventDefault(); try { await api('POST', '/dnc', { phone: phone.value, reason: reason.value }); viewCompliance(view); } catch (err) { status(st, err.message, false); } } },
         el('label', { for: 'dnc-phone', text: 'Phone' }), phone, el('label', { for: 'dnc-reason', text: 'Reason' }), reason, el('button', { class: 'btn small', type: 'submit', text: 'Add to list' })), st,
-      el('p', { class: 'small muted', text: `${ownerView() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`} Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
+      el('p', { class: 'small muted', text: `${ownerView() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`}` }),
       numbers.length ? el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Phone', 'Reason', 'Added', 'By', ''].map((t) => el('th', { scope: 'col', text: t })))),
         el('tbody', {}, numbers.map((n) => el('tr', {}, el('td', { text: n.phone }), el('td', { text: n.reason || '' }), el('td', { text: fmtTime(n.created_at) }), el('td', { text: n.added_by || '' }),
           el('td', {}, ownerView() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: askFirst({ title: 'Remove from do-not-call?', text: `${n.phone} can then be called again.`, yes: 'Remove', danger: true }, async () => { try { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } catch (e) { status(st, e.message, false); } }) }) : null))))) : null));
@@ -1849,6 +1904,8 @@ function deleteDealDialog(deal, done) {
     el('label', { for: 'deal-del-confirm', text: 'Type the business name exactly as shown above' }), typed, st,
     el('div', { class: 'row mt-1' }, go)));
 }
+// "$750.00 a month", or for a client who pays ahead "$2,025.00 every 3 months ($675.00 a month)"
+const priceText = (d) => (d.pay_months > 1 ? `${money(d.monthly_cents * d.pay_months)} every ${d.pay_months} months (${money(d.monthly_cents)} a month)` : `${money(d.monthly_cents)} a month`);
 // Start the monthly subscription once the work is delivered: charges month 1 today, then every month from today.
 function startBillingDialog(deal, done) {
   const st = el('p', { class: 'form-status', role: 'status' });
@@ -1861,8 +1918,8 @@ function startBillingDialog(deal, done) {
     catch (e) { status(st, e.message, false); go.disabled = !ack.checked; go.textContent = 'Start billing'; }
   });
   openDialog('Start monthly billing?', el('div', {},
-    el('p', { text: `${deal.business}: ${money(deal.monthly_cents)} a month.` }),
-    el('p', { text: 'Stripe charges the client month 1 today, then on this date every month. Press this when their work is delivered. It cannot be undone here: to stop billing later, cancel the subscription in Stripe.' }),
+    el('p', { text: `${deal.business}: ${priceText(deal)}.` }),
+    el('p', { text: (deal.pay_months > 1 ? `Stripe charges the client ${money(deal.monthly_cents * deal.pay_months)} today, then again every ${deal.pay_months} months.` : 'Stripe charges the client month 1 today, then on this date every month.') + ' Press this when their work is delivered. It cannot be undone here: to stop billing later, cancel the subscription in Stripe.' }),
     el('label', { class: 'check' }, ack, el('span', { text: 'The work is delivered. Charge the client now.' })), st,
     el('div', { class: 'row mt-1' }, go)));
 }
@@ -1895,7 +1952,7 @@ async function viewPayouts(view) {
       }
       // the client agreement is accepted at checkout (a required "I agree" box), so no separate signature is needed
       const agreement = pay.terms_accepted_at
-        ? el('span', { class: 'pill ok', text: `Agreement accepted ${fmtTime(pay.terms_accepted_at)}${pay.agreement_version ? ` (version ${pay.agreement_version})` : ''}${pay.client_legal_name ? ` by ${pay.client_legal_name}` : ''}` })
+        ? el('span', { class: 'pill ok long', text: `Agreement accepted ${fmtTime(pay.terms_accepted_at)}${pay.agreement_version ? ` (version ${pay.agreement_version})` : ''}${pay.client_legal_name ? ` by ${pay.client_legal_name}` : ''}` })
         : pay.agreement_version ? el('span', { class: 'muted', text: 'The client agrees to the Client Service Agreement at checkout. ' }) : null;
       return el('p', { class: 'small m-0 mt-1' }, el('b', { text: 'Stripe: ' }),
         received || (pay.billing === 'on_start' ? 'Waiting for the client to pay the setup fee. ' : 'Waiting for the client to pay. '),
@@ -1903,9 +1960,9 @@ async function viewPayouts(view) {
     }
     if (deal.setup_cents == null) return null;
     if (!d.stripe) return el('p', { class: 'small muted m-0 mt-1', text: 'Stripe is not set up yet, so mark client payments by hand below.' });
-    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: askFirst({ title: 'Make a Stripe payment link?', text: `${deal.business}: ${money(deal.setup_cents)} setup now, then ${money(deal.monthly_cents)} a month once you press Start billing. Nothing is charged until the client pays. The client must tick that they agree to the Client Service Agreement before paying.`, yes: 'Make the link' }, async (btn) => {
+    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: askFirst({ title: 'Make a Stripe payment link?', text: `${deal.business}: ${money(deal.setup_cents)} setup now, then ${priceText(deal)} once you press Start billing. Nothing is charged until the client pays. The client must tick that they agree to the Client Service Agreement before paying.`, yes: 'Make the link' }, async (btn) => {
       btn.disabled = true;
-      try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); btn.disabled = false; }
+      try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status($('#payouts-status') || st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); btn.disabled = false; }
     }) }), el('span', { class: 'small muted', text: ' The client pays the setup fee now. The monthly price starts only when you press Start billing (when the work is delivered). Each payment marks the caller\u2019s matching commission owed on its own.' }));
   };
   const ACT_ASK = {
@@ -1925,7 +1982,7 @@ async function viewPayouts(view) {
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
         el('button', { class: 'linkish small', type: 'button', text: 'Delete deal', 'aria-label': `Delete deal: ${deal.business}`, onclick: () => deleteDealDialog(deal, async (msg) => { await viewPayouts(view); status($('#payouts-status') || st, msg); }) })),
-      el('p', { class: 'small muted m-0', text: deal.setup_cents != null ? `Client pays ${money(deal.setup_cents)} setup + ${money(deal.monthly_cents)} a month. Caller: ${deal.caller_name || 'none'}.` : `Recorded before commissions (${money(deal.amount_cents)}).` }),
+      el('p', { class: 'small muted m-0', text: deal.setup_cents != null ? `Client pays ${money(deal.setup_cents)} setup + ${priceText(deal)}. Caller: ${deal.caller_name || 'none'}.` : `Recorded before commissions (${money(deal.amount_cents)}).` }),
       payLink(deal),
       deal.commissions.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Payment', 'Caller', 'Rate', 'Commission', 'Status'].map((t, i) => el('th', { scope: 'col', class: i === 2 || i === 3 ? 'num' : null, text: t })))),
         el('tbody', {}, deal.commissions.map((c) => el('tr', {}, el('td', { text: c.label }), el('td', { text: c.user_name || '—' }), el('td', { class: 'num', text: `${c.pct}% of ${money(c.base_cents)}` }),
@@ -2153,7 +2210,7 @@ const ACTIVITY = {
   meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', deal_deleted: 'Deleted deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
   availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received', billing_started: 'Started monthly billing',
-  terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup', client_numbers_saved: 'Saved a client\u2019s own numbers',
+  terms_accepted: 'Agreed to the caller terms', caller_nudged: 'Sent a first-calls reminder', backup_downloaded: 'Downloaded a backup', backup_drive: 'Saved a backup to Google Drive', backup_drive_failed: 'A backup copy to Google Drive failed', followup_sent: 'Marked a follow-up note sent', followup_stopped: 'Stopped a follow-up', registry_loaded: 'Loaded a Do Not Call registry list', client_numbers_saved: 'Saved a client\u2019s own numbers',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
   two_step_on: 'Turned on 2-step sign-in', two_step_off: 'Turned off 2-step sign-in', two_step_codes: 'Made new recovery codes', two_step_recovery_used: 'Signed in with a recovery code', two_step_paused: 'Wrong 2-step codes: sign-in paused',
 };

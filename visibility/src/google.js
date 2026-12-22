@@ -14,7 +14,10 @@
 import { HttpError, json, randomToken } from './http.js';
 import { BRAND, MEETINGS } from './config.js';
 
-const SCOPES = 'openid email https://www.googleapis.com/auth/calendar.events';
+const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+// drive.file: only files this site made itself (the weekly backup copy, src/cc/drive-backup.js)
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const SCOPES = `openid email ${CALENDAR_SCOPE} ${DRIVE_SCOPE}`;
 const REDIRECT_PATH = '/api/cc/google/callback';
 const enc = new TextEncoder();
 const now = () => Date.now();
@@ -28,6 +31,7 @@ export async function ensureGoogleSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS google_auth (id INTEGER PRIMARY KEY CHECK (id = 1), email TEXT NOT NULL, token_enc TEXT NOT NULL, connected_by INTEGER, connected_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS google_states (state TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL)').run();
   try { await env.DB.prepare('ALTER TABLE meetings ADD COLUMN google_event_id TEXT').run(); } catch { /* already there */ }
+  try { await env.DB.prepare('ALTER TABLE google_auth ADD COLUMN scopes TEXT').run(); } catch { /* already there */ }
   ready = true;
 }
 
@@ -53,8 +57,8 @@ async function open(env, sealed) {
 // (making the tables is a write), so a missing table just means "not connected yet".
 export async function googleStatus(env) {
   let row = null;
-  try { row = await env.DB.prepare('SELECT email, connected_at FROM google_auth WHERE id = 1').first(); } catch { /* table not made yet */ }
-  return { configured: googleConfigured(env), connected: Boolean(row && googleConfigured(env)), email: row?.email || null, connectedAt: row?.connected_at || null, host: BRAND.meetingHost };
+  try { row = await env.DB.prepare('SELECT * FROM google_auth WHERE id = 1').first(); } catch { /* table not made yet */ }
+  return { configured: googleConfigured(env), connected: Boolean(row && googleConfigured(env)), email: row?.email || null, connectedAt: row?.connected_at || null, host: BRAND.meetingHost, drive: String(row?.scopes || '').split(' ').includes(DRIVE_SCOPE) };
 }
 
 export async function googleConnectUrl(env, me, base) {
@@ -88,12 +92,14 @@ export async function googleCallback(req, env, base, fetchImpl = fetch) {
   });
   const tok = await r.json().catch(() => ({}));
   if (!r.ok || !tok.refresh_token) return back('failed');
+  // Google lets each permission be unticked: meetings need the calendar one, the backup copy can wait
+  if (tok.scope && !tok.scope.split(' ').includes(CALENDAR_SCOPE)) return back('nocalendar');
   // the id_token came straight from Google over TLS in answer to our own request: read its email
   let email = '';
   try { email = String(JSON.parse(atob(tok.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || '').toLowerCase(); } catch { /* none */ }
   if (email !== BRAND.meetingHost.toLowerCase()) return back('wrongaccount');
-  await env.DB.prepare('INSERT INTO google_auth (id, email, token_enc, connected_by, connected_at) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email, token_enc = excluded.token_enc, connected_by = excluded.connected_by, connected_at = excluded.connected_at')
-    .bind(email, await seal(env, tok.refresh_token), owner.id, now()).run();
+  await env.DB.prepare('INSERT INTO google_auth (id, email, token_enc, connected_by, connected_at, scopes) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email, token_enc = excluded.token_enc, connected_by = excluded.connected_by, connected_at = excluded.connected_at, scopes = excluded.scopes')
+    .bind(email, await seal(env, tok.refresh_token), owner.id, now(), tok.scope || null).run();
   cached = null;
   return back('ok');
 }
@@ -120,6 +126,8 @@ async function accessToken(env, fetchImpl) {
   cached = { token: t.access_token, until: now() + (Number(t.expires_in) || 3000) * 1000 };
   return cached.token;
 }
+
+export const googleAccessToken = accessToken;
 
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 

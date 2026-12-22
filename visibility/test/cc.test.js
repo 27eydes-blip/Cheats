@@ -268,16 +268,15 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await api('sam', 'PUT', '/availability', { blocks: all })).status, 200);
   const samOnly = (await api('alex', 'GET', '/slots')).body.slots;
   assert.ok(samOnly.length > 100 && samOnly.every((x) => x.with.join() === '1'), 'an admin with no hours entered does not block the calendar');
-  // Tristan: Mondays 9:00-12:00 only -> with the 'all' rule every slot is a Monday morning
+  // Tristan: Mondays 9:00-12:00 only -> either owner opens a time ('any'), and both are named when both are free
   await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (2, 1, 540, 720)').run();
   const slots = (await api('alex', 'GET', '/slots')).body.slots;
-  assert.ok(slots.length >= 6 && slots.length <= 24, String(slots.length));
+  assert.equal(slots.length, samOnly.length, 'no time disappears when a second owner saves hours');
+  assert.ok(slots.some((x) => x.with.length === 2));
   for (const x of slots) {
     const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(x.start));
-    assert.equal(p.find((q) => q.type === 'weekday').value, 'Mon');
     const h = Number(p.find((q) => q.type === 'hour').value);
-    assert.ok(h >= 9 && h < 12);
-    assert.deepEqual(x.with, [1, 2]);
+    assert.deepEqual(x.with, p.find((q) => q.type === 'weekday').value === 'Mon' && h >= 9 && h < 12 ? [1, 2] : [1]);
   }
   assert.ok(slots[0].start > Date.now() + MEETINGS.minNoticeHours * 3600e3 - 1, 'minimum notice');
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];

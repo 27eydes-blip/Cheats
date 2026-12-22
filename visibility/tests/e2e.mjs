@@ -572,7 +572,7 @@ try {
     assert.ok(saved.tables.users.length >= 4 && saved.tables.leads.length >= 1);
     assert.ok(!JSON.stringify(saved).includes('pass_hash') && !('sessions' in saved.tables));
     await admin.waitForSelector('#backup-card .form-status.ok');
-    assert.match(await admin.textContent('#backup-card'), /Last downloaded just now\./);
+    assert.match(await admin.textContent('#backup-card'), /Newest copy outside Cloudflare: just now\./);
     assert.equal((await caller.evaluate(() => fetch('/api/cc/backup', { headers: { accept: 'application/json' } }).then((r) => r.status))), 403);
     await admin.locator('#visitors-card').scrollIntoViewIfNeeded();
     await admin.screenshot({ path: out + 'cc-visitors.png' });

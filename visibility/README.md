@@ -169,6 +169,7 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 | `STRIPE_WEBHOOK_SECRET` | secret | for Stripe | The signing secret (`whsec_...`) of the webhook endpoint `https://gleydemarketing.com/api/stripe/webhook`. |
 | `GOOGLE_CLIENT_ID` | secret | for per-meeting Google Meet | OAuth client ID from Google Cloud (see "Google Meet for booked meetings"). |
 | `GOOGLE_CLIENT_SECRET` | secret | for per-meeting Google Meet | The same OAuth client's secret. Also the key that encrypts the stored Google refresh token. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | variable, secret | optional | Cloudflare Turnstile on the free check, booking and message forms (`src/turnstile.js`). Off until both are set; then the home page may load Cloudflare's script. |
 
 ## Google Meet for booked meetings
 
@@ -219,9 +220,17 @@ The site counts its own visitors (`src/traffic.js`, settings in `TRAFFIC`). Ther
 - **Where owners see it.** Owner > Overview.
 - The privacy notice (`public/privacy/index.html`) describes exactly this. Change the notice whenever this changes.
 
+## Do Not Call Registry, follow-ups and paying ahead
+
+- **Registry lists** (`src/cc/registry.js`, settings in `REGISTRY`). An owner downloads the full list for each area code from telemarketing.donotcall.gov and loads it on Owner > Do not call. While a list is current (31 days), new leads come only from the checked area codes and listed numbers are blocked. With no list loaded, leads are handed out as before.
+- **After a meeting** (`src/cc/followups.js`, days in `FOLLOW_UPS`). "Needs you" lists calls nobody marked and notes that are due. The Calendar page writes each of the three notes out; an owner sends it from their own email and presses Mark sent. The site never sends one.
+- **Paying ahead** (`PAY_AHEAD`). From the end of the New Year rate, a deal can be billed 3 or 12 months at a time at 10% off. `deal_terms.monthly_cents` holds the price after the discount and `pay_months` the months per charge. Refund terms are in section 6.9 of the client agreement.
+- **Paid, not yet a client.** Once a setup fee is paid, Home and Clients say so, and the Add button fills in what the lead already holds.
+
 ## Backups, alerts and the uptime check
 
 - **Backup.** Owner > Overview > **Download backup** gives an owner one JSON file with every business table, to keep somewhere private outside Cloudflare (`src/cc/backup.js`). Nothing that signs someone in is in the file (password hashes, sessions, sign-in links, the Google connection), and neither is the pool of businesses not handed out yet. It is a copy to read or rebuild from by hand, not a one-press restore. The owners' Home page reminds them when the last download is more than a week old.
+- **Weekly copy in Google Drive.** Once a week the daily cron saves the same file to a "Gleyde Marketing backups" folder in the info@ Google Drive (`src/cc/drive-backup.js`). Off until an owner turns on the Google Drive API in the Google Cloud project and presses **Reconnect** on the Calendar page, allowing Drive. The permission is `drive.file`: the site sees only files it made. The newest 12 copies stay; older ones go to Drive's trash. A failed copy shows under "Needs you" and is tried again the next day.
 - **Error alerts.** When a request fails on our side, a timed job fails, or the database's daily write limit is reached, the owners' Discord channel gets one alert per kind at most every 30 minutes (`src/discord.js`, needs `DISCORD_OWNERS_WEBHOOK`).
 - **Uptime check.** `.github/workflows/visibility-uptime.yml` loads the home page, the team app and `/api/health?deep=1` (which also asks the database) every 15 minutes from outside Cloudflare (`scripts/uptime-check.mjs`). Discord is told once when the site goes down and once when it is back. For that, add `DISCORD_OWNERS_WEBHOOK` as a GitHub Actions secret (Settings > Secrets and variables > Actions); without it the only alarm is GitHub's own email about the failed run. The runs are free while this repository is public. If it is made private, change the schedule to hourly or use a free outside monitor.
 

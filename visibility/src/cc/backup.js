@@ -24,6 +24,7 @@ export const BACKUP = {
     lead_pool: 'businesses not handed out yet (reloaded from Overture Maps)',
     lead_pool_stats: 'counts of the lead pool',
     lead_sync_days: 'which lead files were loaded',
+    dnc_registry: 'the national Do Not Call Registry lists (download them again from the FTC)',
     d1_migrations: 'database setup history',
   },
   // columns never copied, in any table
@@ -72,7 +73,7 @@ export async function buildBackup(env, me, now = Date.now()) {
   };
 }
 
-// when an owner last downloaded one (the Home reminder and the Team page use it)
+// when an owner last had a new copy outside Cloudflare, downloaded or saved to Google Drive
 export async function lastBackupAt(env) {
-  try { return (await env.DB.prepare("SELECT MAX(created_at) t FROM activity_log WHERE action = 'backup_downloaded'").first('t')) || null; } catch { return null; }
+  try { return (await env.DB.prepare("SELECT MAX(created_at) t FROM activity_log WHERE action IN ('backup_downloaded', 'backup_drive')").first('t')) || null; } catch { return null; }
 }

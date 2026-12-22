@@ -29,7 +29,10 @@ export const SECURITY_HEADERS = {
   'cross-origin-resource-policy': 'same-origin',
 };
 
-export function withSecurity(res, { noindex = false, noStore = false, https = true } = {}) {
+// only while Turnstile is switched on (src/turnstile.js): its script and its small frame
+export const CSP_TURNSTILE = CSP.replace("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com").replace("frame-src 'none'", 'frame-src https://challenges.cloudflare.com');
+
+export function withSecurity(res, { noindex = false, noStore = false, https = true, turnstile = false } = {}) {
   // A body that already carries content-encoding (the pre-compressed home page) is sent as is:
   // with the default "automatic", the Workers runtime would compress it a second time.
   const r = res.headers.has('content-encoding')
@@ -37,7 +40,9 @@ export function withSecurity(res, { noindex = false, noStore = false, https = tr
     : new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
   // local http dev only: upgrading would break same-origin requests to http://127.0.0.1
-  if (!https) r.headers.set('content-security-policy', CSP.replace('; upgrade-insecure-requests', ''));
+  const csp = turnstile ? CSP_TURNSTILE : CSP;
+  if (turnstile) r.headers.set('content-security-policy', csp);
+  if (!https) r.headers.set('content-security-policy', csp.replace('; upgrade-insecure-requests', ''));
   if (noindex) r.headers.set('x-robots-tag', 'noindex, nofollow');
   if (noStore) r.headers.set('cache-control', 'no-store');
   return r;

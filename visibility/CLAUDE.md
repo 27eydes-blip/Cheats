@@ -4,14 +4,14 @@ Gleyde Marketing is a division of Gleyde Technologies, LLC. Sam Eyde III is CEO 
 
 ## Stack and layout
 - One Cloudflare Worker (`src/worker.js`) with static assets (`public/`) and D1 (`migrations/`).
-- Plain HTML, CSS and ES modules, no framework. Page JS and CSS live in `web/` and are bundled into `public/build/` (hashed names) by `npm run build`: run it after any change in `web/` and commit the output (`npm test` checks it is current). Do not load anything from a CDN; libraries (only Three.js so far, in the gem worker) are bundled at build time.
+- Plain HTML, CSS and ES modules, no framework. Page JS and CSS live in `web/` and are bundled into `public/build/` (hashed names) by `npm run build`: run it after any change in `web/` and commit the output (`npm test` checks it is current). Do not load anything from a CDN; libraries (only Three.js so far, in the gem worker) are bundled at build time. The one exception is Cloudflare Turnstile on the public forms (`src/turnstile.js`), which cannot be bundled: it loads only after an owner has set its two keys.
 - `run_worker_first` is on, so every response gets the security headers from `src/http.js`.
 - Business settings (prices, caller commission, goals, calling hours, niches, limits) live only in `src/config.js`. Never hardcode them anywhere else.
 - Training docs live in `visibility/docs/`. `call-script.md` and `objections.md` are written from `src/cc/script.js` by `node scripts/call-script-docs.mjs`; never edit them by hand. The repo root `docs/` folder belongs to another project.
 
 ## Commands (run from `visibility/`)
 - `npm test`: unit and integration tests. Must pass.
-- `npm run e2e`: Playwright test of the whole app. Must pass.
+- `npm run e2e`: Playwright test of the whole app, then the first client's whole path (`tests/e2e-client1.mjs`, with a pretend Stripe and Google). Must pass.
 - `node tests/server.mjs 8790 --seed`: demo with fake data and fake websites. Every seeded login uses the password `test-password-123`.
 - `npm run dev`: wrangler dev. Run `npm run db:migrate:local` and `npm run create-user` first.
 - `npx wrangler deploy --dry-run`: checks the production build.
@@ -27,4 +27,4 @@ Gleyde Marketing is a division of Gleyde Technologies, LLC. Sam Eyde III is CEO 
 - **Database changes.** Add a new numbered file in `migrations/`. Never edit an applied one. Production gets new tables and columns from the code that creates them when first needed (the `ensure` functions), not from `wrangler d1 migrations`, so every schema change needs both the migration file (the tests build their database from these) and the matching ensure code.
 - **Testing.** Add or update tests with every change, and run both suites before committing.
 - **Branches.** Work on your own branch and open a draft pull request into `main`. Merging into `main` deploys to gleydemarketing.com (Cloudflare Workers Builds), so merge only what an owner has approved and only with both test suites passing.
-- **Nothing sends on its own.** No report is sent on a timer: every report is run by hand. The only timed emails are reminders for a meeting someone booked. Any new button on `/team` that does something asks first (`askFirst`, `askTick` or `askChange` in `public/cc/cc.js`), never the browser's `confirm()`.
+- **Nothing sends on its own.** No report is sent on a timer: every report is run by hand. The only timed emails are reminders for a meeting someone booked. The weekly backup copy (`src/cc/drive-backup.js`) goes to the company's own Google Drive, only after an owner has allowed it. Any new button on `/team` that does something asks first (`askFirst`, `askTick` or `askChange` in `public/cc/cc.js`), never the browser's `confirm()`.

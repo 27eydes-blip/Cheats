@@ -7,6 +7,9 @@ import { STATUSES, OWNER_STATUSES, STATUS_LABELS, OUTCOMES, RETRY_MS, completeLe
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
 import { buildBackup } from './backup.js';
+import { driveBackup } from './drive-backup.js';
+import { followUps, saveFollowUp } from './followups.js';
+import { areaRows, blockNumber, ensureRegistry, finishArea, savePart } from './registry.js';
 import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
@@ -18,7 +21,7 @@ import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { ensureReminderSchema, newManageToken, manageUrl } from '../reminders.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { TRAFFIC, CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CALLER_RULES, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
+import { TRAFFIC, CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, CALLER_TERMS, CALLER_RULES, MEETINGS, PACKAGES, PAY_AHEAD, payAheadOn, NEW_YEAR_RATE, monthlyNow, newYearLine, newYearDaysLeft, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS, REGISTRY } from '../config.js';
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
@@ -290,7 +293,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
         ...(me.role === 'admin' ? { twoStep: Boolean(await env.DB.prepare('SELECT totp_secret IS NOT NULL AS x FROM users WHERE id = ?').bind(me.id).first('x')) } : {}) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, minNoticeHours: MEETINGS.minNoticeHours, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(),
         // the terms every caller agreed to (callers can read them again on the Compliance page; owners see what callers agree to)
-        callerTerms: CALLER_TERMS, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+        callerTerms: CALLER_TERMS, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION, contactEmail: BRAND.contactEmail, payAhead: payAheadOn() ? { pct: PAY_AHEAD.pct, months: PAY_AHEAD.months } : null } : {}),
         // owners only: callers never mention a price, a plan or a deal (script.js)
         ...(admin && newYearDaysLeft() != null ? { newYear: { name: NEW_YEAR_RATE.name, endsLabel: NEW_YEAR_RATE.endsLabel, daysLeft: newYearDaysLeft(), plans: PACKAGES.filter((x) => NEW_YEAR_RATE.monthly[x.id] != null).map((x) => ({ name: x.name, rate: NEW_YEAR_RATE.monthly[x.id], full: x.monthly })) } } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
@@ -436,7 +439,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
         assigned_to = CASE WHEN ? THEN ? ELSE assigned_to END, owner = COALESCE(?, owner), contact_role = COALESCE(?, contact_role), email = COALESCE(?, email) WHERE id = ?`)
         .bind(o.status, t, callbackAt, t, o.askTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
     ];
-    if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
+    if (o.addsDnc && lead.phone_norm) { await ensureRegistry(env); stmts.push(blockNumber(env, lead.phone_norm, 'Asked not to be called (on a call)', me.id, t)); }
     if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t));
     await env.DB.batch(stmts);
     await refillForCalls(env, me.id);
@@ -449,14 +452,32 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- do not call ----------
   // the list blocks every number for everyone, but a caller only sees the numbers they added themselves
-  if (path === '/dnc' && m === 'GET') return json({ ok: true, mine: !admin, numbers: (await env.DB.prepare(`SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ${admin ? '' : 'WHERE d.added_by = ?'} ORDER BY d.created_at DESC LIMIT 1000`).bind(...(admin ? [] : [me.id])).all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
+  // numbers found on the national registry are only counted here (Owner > Do not call shows them by area code)
+  if (path === '/dnc' && m === 'GET') {
+    await ensureRegistry(env);
+    const { results } = await env.DB.prepare(`SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by WHERE d.source IS NULL ${admin ? '' : 'AND d.added_by = ?'} ORDER BY d.created_at DESC LIMIT 1000`).bind(...(admin ? [] : [me.id])).all();
+    return json({ ok: true, mine: !admin, numbers: results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
+  }
+  // the National Do Not Call Registry (registry.js): owners load the FTC's list for their area codes
+  if (path === '/dnc/registry' && m === 'GET') {
+    needAdmin();
+    return json({ ok: true, areas: await areaRows(env), goodForDays: REGISTRY.goodForDays, suggested: REGISTRY.suggested, minNumbers: REGISTRY.minNumbers, prefixesPerPart: REGISTRY.prefixesPerPart, onlyCheckedAreas: REGISTRY.onlyCheckedAreas, siteUrl: REGISTRY.siteUrl });
+  }
+  if (path === '/dnc/registry/part' && m === 'POST') { needAdmin(); return json({ ok: true, ...(await savePart(env, await readJson(req, 400_000))) }); }
+  if (path === '/dnc/registry/finish' && m === 'POST') {
+    needAdmin();
+    const r = await finishArea(env, await readJson(req), me);
+    await log('registry_loaded', `Area code ${r.areaCode}`, `${r.numbers.toLocaleString('en-US')} numbers; ${r.blocked} of our ${r.checked} open leads blocked`);
+    return json({ ok: true, ...r });
+  }
   if (path === '/dnc' && m === 'POST') {
     // one entry blocks that number for the whole team, so a caller cannot add them without limit
     if (!admin) { const lim = await rateLimit(env, `dnc:${me.id}`, LIMITS.dncAddsPerUserPerHour, 3600); if (!lim.ok) throw new HttpError(429, 'That is a lot of numbers in one hour. Ask Sam or Tristan to add the rest.', { retryAfter: lim.retryAfter }); }
     const b = await readJson(req);
     const pn = normPhone(b.phone);
     if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.');
-    const added = await env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(pn, str(b.reason, 200) || null, me.id, now()).run();
+    await ensureRegistry(env);
+    const added = await blockNumber(env, pn, str(b.reason, 200) || null, me.id, now()).run();
     if (added.meta?.changes) await log('dnc_added', pn, str(b.reason, 200) || null);
     await env.DB.prepare("UPDATE leads SET status = 'Do Not Call', updated_at = ? WHERE phone_norm = ? AND status NOT IN ('Closed Won', 'Do Not Call')").bind(now(), pn).run();
     return json({ ok: true });
@@ -493,6 +514,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
       LEFT JOIN users u ON u.id = mt.booked_by WHERE mt.starts_at >= ? ${admin ? '' : 'AND mt.booked_by = ?'} ORDER BY mt.starts_at LIMIT 300`).bind(...(admin ? [from] : [from, me.id])).all();
     return json({ ok: true, meetings: results });
   }
+  // owners: calls nobody marked, and the notes to send after a meeting that did not close (followups.js)
+  if (path === '/followups' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await followUps(env, { base: siteUrl(env, req) })) }); }
+  if (at(/^\/meetings\/(\d+)\/followup$/) && m === 'POST') { needAdmin(); return json({ ok: true, ...(await saveFollowUp(req, env, int(p[1]), log)) }); }
   if (path === '/meetings' && m === 'POST') return bookMeeting(req, env, ctx, me);
   // ---------- Google Calendar (owners): each booked meeting gets its own Google event + Meet link on info@ ----------
   if (path === '/google' && m === 'GET') { needAdmin(); return json({ ok: true, google: await googleStatus(env), redirectUri: `${siteUrl(env, req)}/api/cc/google/callback` }); }
@@ -544,7 +568,12 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const pkg = PACKAGES.find((x) => x.id === b.package);
     if (!pkg) throw new HttpError(400, 'Choose the package the client bought.');
     const cents = (v, dflt) => (v === undefined || v === null || v === '' ? dflt * 100 : Math.round(Number(v) * 100));
-    const setupCents = cents(b.setup, pkg.setup), monthlyCents = cents(b.monthly, monthlyNow(pkg));
+    const setupCents = cents(b.setup, pkg.setup), fullCents = cents(b.monthly, monthlyNow(pkg));
+    // paying ahead: b.monthly is the price before the discount, and what is saved is the price after it
+    const payMonths = b.payMonths == null || b.payMonths === '' ? 1 : int(b.payMonths);
+    if (payMonths !== 1 && !PAY_AHEAD.months.includes(payMonths)) throw new HttpError(400, 'Choose how the client pays.');
+    if (payMonths !== 1 && !payAheadOn()) throw new HttpError(400, 'Paying ahead starts on February 1, 2027, when the New Year rate ends.');
+    const monthlyCents = payMonths === 1 ? fullCents : Math.round((fullCents * (100 - PAY_AHEAD.pct)) / 100);
     if (!(setupCents >= 0 && setupCents < 10_000_000) || !(monthlyCents >= 0 && monthlyCents < 10_000_000) || setupCents + monthlyCents === 0) throw new HttpError(400, 'Enter the setup fee and the monthly price in dollars.');
     if (int(b.meetingId) && await env.DB.prepare('SELECT id FROM deals WHERE meeting_id = ?').bind(int(b.meetingId)).first('id')) throw new HttpError(409, 'A deal is already recorded for this meeting. See Payouts.');
     const callerId = int(b.callerId) || (await env.DB.prepare("SELECT booked_by FROM meetings WHERE lead_id = ? AND status != 'canceled' ORDER BY created_at DESC").bind(lead.id).first('booked_by')) || null;
@@ -558,11 +587,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
       .bind(lead.id, int(b.meetingId) || null, caller?.id || null, pkg.id, setupCents + monthlyCents * months, t, me.id, str(b.note, 500) || null).run();
     const dealId = r.meta.last_row_id;
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO deal_terms (deal_id, setup_cents, monthly_cents) VALUES (?, ?, ?)').bind(dealId, setupCents, monthlyCents),
+      env.DB.prepare('INSERT INTO deal_terms (deal_id, setup_cents, monthly_cents, pay_months) VALUES (?, ?, ?, ?)').bind(dealId, setupCents, monthlyCents, payMonths),
       ...rows.map((x) => env.DB.prepare('INSERT INTO commissions (deal_id, user_id, month, pct, base_cents, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(dealId, caller.id, x.month, x.pct, x.baseCents, x.amountCents, t)),
       env.DB.prepare("UPDATE leads SET status = 'Closed Won', updated_at = ? WHERE id = ?").bind(t, lead.id),
     ]);
-    await log('deal_recorded', lead.business, `${pkg.name}: $${setupCents / 100} setup + $${monthlyCents / 100}/mo${caller ? `, caller ${caller.name}` : ''}`);
+    await log('deal_recorded', lead.business, `${pkg.name}: $${setupCents / 100} setup + $${monthlyCents / 100}/mo${payMonths > 1 ? `, paid ${payMonths} months at a time` : ''}${caller ? `, caller ${caller.name}` : ''}`);
     return json({ ok: true, dealId, caller: caller ? caller.name : null, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
   }
   // A caller's own commission: rate and every commission row that is theirs. Never other callers', never deal totals,
@@ -577,7 +606,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
   if (path === '/payouts' && m === 'GET') {
     needAdmin();
-    const deals = (await env.DB.prepare(`SELECT d.id, d.package, d.amount_cents, d.closed_at, l.business, c.name AS caller_name, t.setup_cents, t.monthly_cents FROM deals d JOIN leads l ON l.id = d.lead_id
+    const deals = (await env.DB.prepare(`SELECT d.id, d.package, d.amount_cents, d.closed_at, l.business, c.name AS caller_name, t.setup_cents, t.monthly_cents, t.pay_months FROM deals d JOIN leads l ON l.id = d.lead_id
       LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN deal_terms t ON t.deal_id = d.id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
     const rows = (await env.DB.prepare('SELECT x.*, u.name AS user_name FROM commissions x LEFT JOIN users u ON u.id = x.user_id ORDER BY x.deal_id DESC, x.month').all()).results;
     await ensureStripeSchema(env);
@@ -590,7 +619,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     needAdmin();
     const deal = await env.DB.prepare('SELECT d.id, d.package, d.closed_at, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
     if (!deal) throw new HttpError(404, 'Deal not found.');
-    const terms = await env.DB.prepare('SELECT setup_cents, monthly_cents FROM deal_terms WHERE deal_id = ?').bind(deal.id).first();
+    const terms = await env.DB.prepare('SELECT setup_cents, monthly_cents, pay_months FROM deal_terms WHERE deal_id = ?').bind(deal.id).first();
     deal.package_name = PACKAGES.find((x) => x.id === deal.package)?.name || null;
     const link = await createPaymentLink(env, { deal, terms, siteUrl: siteUrl(env, req), userId: me.id }, deps.fetch || fetch);
     await log('stripe_link', deal.business, null);
@@ -602,8 +631,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const deal = await env.DB.prepare('SELECT d.id, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
     if (!deal) throw new HttpError(404, 'Deal not found.');
     const t = await startBilling(env, { dealId: deal.id, userId: me.id }, deps.fetch || fetch);
+    const ahead = (await env.DB.prepare('SELECT pay_months FROM deal_terms WHERE deal_id = ?').bind(deal.id).first('pay_months')) || 1;
     await log('billing_started', deal.business, null);
-    return json({ ok: true, startedAt: t, message: `Monthly billing started for ${deal.business}. Stripe charges month 1 today and then every month from today.` });
+    return json({ ok: true, startedAt: t, message: ahead > 1 ? `Billing started for ${deal.business}. Stripe charges the first ${ahead} months today and then every ${ahead} months from today.` : `Monthly billing started for ${deal.business}. Stripe charges month 1 today and then every month from today.` });
   }
   // owners: delete a deal recorded by mistake (or a test deal). Removes its commission rows, terms and Stripe
   // records, turns its Stripe payment link off, and puts the lead back to Meeting Held. Typed business name confirms.
@@ -749,6 +779,12 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const rows = Object.values(out.backup.counts).reduce((a, b) => a + b, 0);
     await log('backup_downloaded', null, `${Object.keys(out.backup.counts).length} tables, ${rows.toLocaleString('en-US')} rows`);
     return json({ ok: true, ...out });
+  }
+  // owners: save a copy to the info@ Google Drive now (the daily cron does it once a week, drive-backup.js)
+  if (path === '/backup/drive' && m === 'POST') {
+    needAdmin();
+    try { return json({ ok: true, ...(await driveBackup(env, me)) }); }
+    catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(502, e.message); }
   }
   // owners: send one caller the "make your first calls" reminder (the first-week rule). Never sent on its own.
   if (at(/^\/users\/(\d+)\/nudge$/) && m === 'POST') {

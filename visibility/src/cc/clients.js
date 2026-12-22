@@ -14,6 +14,8 @@ import { Pdf, wrap } from '../pdf.js';
 import { EXTRA_TABLES, EXTRA_CLIENT_TABLES, extrasDetail, handleClientExtras, speedRows, taskRows, numbersForReport } from './client-extras.js';
 import { syncClientNeeds } from './client-needs.js';
 import { sendLoginLink } from './client-portal.js';
+import { ensureStripeSchema } from '../stripe.js';
+import { normPhone } from '../audit/extract.js';
 import { progressSvg, midMonth } from './progress-svg.js';
 
 const T = CLIENT_TOOLKIT;
@@ -198,6 +200,22 @@ function monthStart(m) {
   return Date.UTC(y, mo - 1, 1) + off;
 }
 
+// Businesses that paid the setup fee and are not on Clients yet (Dec 22 2026: nothing on /team said so, and
+// an owner had to type everything again). Matched on name, website, phone or email, so one already added by
+// hand under a slightly different name does not come back.
+export async function signedNotAdded(env) {
+  await ensureClientSchema(env); await ensureStripeSchema(env);
+  const { results } = await env.DB.prepare(`SELECT d.id AS dealId, l.business, l.website, l.city, l.state, l.industry AS niche, l.phone, l.phone_norm, l.owner, COALESCE(p.customer_email, l.email) AS email
+    FROM deals d JOIN leads l ON l.id = d.lead_id JOIN deal_payments p ON p.deal_id = d.id
+    WHERE EXISTS (SELECT 1 FROM stripe_invoices i WHERE i.deal_id = d.id) ORDER BY d.id`).all();
+  if (!results.length) return [];
+  const have = (await env.DB.prepare('SELECT business, website, phone, contact_email FROM clients').all()).results;
+  const word = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''), host = (x) => String(x || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  const same = (a, b) => Boolean(a) && a === b;
+  return results.filter((d) => !have.some((c) => same(word(d.business), word(c.business)) || same(host(d.website), host(c.website)) || same(d.phone_norm, normPhone(c.phone || '')) || same(word(d.email), word(c.contact_email))))
+    .map((d) => ({ dealId: d.dealId, business: d.business, website: d.website || '', city: d.city || '', state: d.state || '', niche: d.niche || '', phone: d.phone || '', contactName: d.owner || '', contactEmail: d.email || '' }));
+}
+
 // ---------- the API ----------
 export async function handleClients(req, env, me, path, deps = {}, log = async () => {}) {
   await ensureClientSchema(env);
@@ -206,12 +224,13 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
   const at = (re) => (p = re.exec(path));
 
   if (path === '/clients' && m === 'GET') {
+    const signed = await signedNotAdded(env);
     const rows = (await env.DB.prepare('SELECT * FROM clients ORDER BY active DESC, business COLLATE NOCASE').all()).results;
     const month = monthOf(t), prev = prevMonth(month);
     const ans = (await env.DB.prepare('SELECT client_id, month, app, named, rivals FROM client_answers WHERE month IN (?, ?)').bind(month, prev).all()).results;
     const audits = (await env.DB.prepare(`SELECT client_id, score, created_at FROM client_audits ORDER BY created_at DESC`).all()).results;
     const reports = (await env.DB.prepare('SELECT client_id, sent_at FROM client_reports WHERE month = ?').bind(prev).all()).results;
-    return json({ ok: true, month, emailConfigured: emailConfigured(env), clients: rows.map((c) => {
+    return json({ ok: true, month, emailConfigured: emailConfigured(env), signed, clients: rows.map((c) => {
       const mine = ans.filter((a) => a.client_id === c.id);
       const s = scoreMonths(mine);
       const au = audits.filter((a) => a.client_id === c.id);

@@ -108,6 +108,11 @@ const easternDay = (t) => Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZ
 export const newYearDaysLeft = (now = Date.now()) => (newYearRateOn(now) ? Math.round((easternDay(NEW_YEAR_RATE.endsAt - 1) - easternDay(now)) / 86400000) : null);
 // what a client who signs now pays each month for a package
 export const monthlyNow = (pkg, now = Date.now()) => (newYearRateOn(now) && NEW_YEAR_RATE.monthly[pkg.id] != null ? NEW_YEAR_RATE.monthly[pkg.id] : pkg.monthly);
+// Paying ahead (Tristan, 2026-12-22: the offer from February 1): a client who pays `months` at a time takes
+// `pct` off the regular monthly price. It starts when the New Year rate ends, and the two never combine.
+// Refunds when a paid period ends early: Section 6.9 of the agreement (public/agreement).
+export const PAY_AHEAD = { pct: 10, months: [3, 12], from: NEW_YEAR_RATE.endsAt };
+export const payAheadOn = (now = Date.now()) => now >= PAY_AHEAD.from;
 // While the New Year rate is on, one line for prospect emails (free check results, booking
 // confirmations, meeting reminders) that says when it ends and how many days are left; '' from Feb 1.
 export function newYearLine(now = Date.now()) {
@@ -134,7 +139,7 @@ export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 }
 // Client agreement (Tristan, Dec 20 2026): every Stripe payment link makes the client tick "I agree" to the
 // Client Service Agreement before paying (no DocuSign). The page lives at public/agreement/index.html.
 // Change version whenever the agreement text changes, so each deal records which version the client accepted.
-export const AGREEMENT = { path: '/agreement/', version: '2026-12-21-v3' };
+export const AGREEMENT = { path: '/agreement/', version: '2026-12-22-v4' };
 
 // Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
 // stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)
@@ -202,7 +207,8 @@ export const MEETINGS = {
   // 'all': a slot is open only when every admin is free (Sam and Tristan present together).
   //        An admin who has not entered any weekly hours yet is left out until they do.
   // 'any': a slot is open when at least one admin is free.
-  requires: 'all',
+  // 'any' since Dec 22 2026: either owner can run the call alone, so one owner's daytime hours open times too.
+  requires: 'any',
   daysAhead: 21,
   // Open hours used until an admin saves their own weekly availability in the Command Center
   // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
@@ -245,6 +251,14 @@ export const MEETINGS = {
     { id: 'other', label: 'Anything else Sam and Tristan should know before the call' },
   ],
 };
+
+// Notes an owner sends after a held meeting that did not close (src/cc/followups.js; the words are in the
+// Selling Plan). days: counted from the day of the meeting. The site only reminds; an owner sends each one.
+export const FOLLOW_UPS = [
+  { days: 0, label: 'the recap' },
+  { days: 4, label: 'one useful finding' },
+  { days: 10, label: 'the last check-in' },
+];
 
 // Callers: goals and gamification.
 export const CALLER_GOALS = {
@@ -318,6 +332,20 @@ export const CALLER_GAME = {
     { xp: 12000, name: 'Rainmaker' },
     { xp: 25000, name: 'Legend' },
   ],
+};
+
+// The National Do Not Call Registry check (Tristan, Dec 22 2026; src/cc/registry.js). Owners load the FTC's
+// full list for their area codes on Owner > Do not call. The first five area codes are free each year.
+export const REGISTRY = {
+  goodForDays: 31, // the federal rule: call from a list downloaded no more than 31 days ago
+  remindDaysBefore: 7, // the owners' Home page asks for a new list this many days before the oldest runs out
+  // While at least one list is current, new leads come only from area codes with a current list (and
+  // toll-free numbers), so every number a caller gets has been checked. false = other area codes too, unchecked.
+  onlyCheckedAreas: true,
+  suggested: ['313', '248', '734', '586', '810'], // the five free ones to start with: metro Detroit and Flint
+  minNumbers: 10000, // fewer than this in an area code means a cut-off file or a change list
+  prefixesPerPart: 200, // how the browser splits the upload
+  siteUrl: 'https://telemarketing.donotcall.gov/',
 };
 
 // Compliance. Federal rule (FTC Telemarketing Sales Rule, FCC/TCPA): no calls before 8 am or after
@@ -610,6 +638,7 @@ export const CLIENT_TOOLKIT = {
   portal: { linkMinutes: 15, sessionDays: 30, linksPerIpPerHour: 5 },
   // starting tasks an owner can add with one press (Tasks tab); they can edit or delete them
   starterTasks: [
+    'Record the starting numbers and AI answers before any work (ask each question three times, note the sources)',
     'Claim and correct the Google Business Profile',
     'Claim and correct Bing Places',
     'Claim and correct the Apple Maps listing (Apple Business)',

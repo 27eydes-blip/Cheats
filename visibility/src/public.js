@@ -8,6 +8,7 @@ import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
 import { BRAND, LIMITS, newYearLine } from './config.js';
 import { timezoneForState } from './compliance.js';
+import { checkPerson } from './turnstile.js';
 import { alertLater, clean } from './discord.js';
 
 // saves an audit result, returns its report token
@@ -36,6 +37,7 @@ export async function handleAudit(req, env, ctx, deps = {}) {
   }
   // Tristan (2026-12-17): the owners (signed in to /team on this browser) have no limit here either
   const me = await currentUser(req, env).catch(() => null);
+  if (me?.role !== 'admin') await checkPerson(req, env, body.personToken);
   const ipHash = me?.role === 'admin' ? await hashIp(req, env) : await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPerDay, 86400]]);
   const result = await runAudit(body, { env, ...deps });
   if (!result.ok) return json(result, result.errors ? 400 : 422);
@@ -127,6 +129,7 @@ export async function handleContact(req, env, ctx) {
   if (m.phone && !normPhone(m.phone)) errors.phone = 'Enter a 10-digit US phone number, or leave it empty.';
   if (m.message.length < 10) errors.message = 'Tell us a little more (at least 10 characters).';
   if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
+  await checkPerson(req, env, b.personToken);
   await enforce(env, req, 'contact', [[LIMITS.contactPerIpPerHour, 3600]]);
   await enforceSiteWide(env, 'contact', LIMITS.contactMessagesPerDay, 86400, 'We could not take your message right now. Please email us instead.');
   const r = await env.DB.prepare('INSERT INTO contact_messages (created_at, name, email, phone, business, website, message) VALUES (?, ?, ?, ?, ?, ?, ?)')
