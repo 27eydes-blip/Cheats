@@ -1,5 +1,0 @@
-# Found a security problem on gleydemarketing.com? Please tell us privately first.
-Contact: mailto:info@gleydetechnologies.com
-Expires: 2027-12-31T00:00:00.000Z
-Preferred-Languages: en
-Canonical: https://gleydemarketing.com/.well-known/security.txt
